@@ -176,6 +176,22 @@
     border-radius:var(--radius);color:var(--txt);font-size:13px;cursor:pointer;
   }
   .chat-win .foot button:hover{background:rgba(190,196,206,.18)}
+  .chat-win .hd{cursor:move}
+  .chat-win.minimized{transition:left .35s ease,top .35s ease,width .35s ease,height .35s ease,opacity .25s ease}
+  .chat-mini{
+    position:fixed;z-index:48;display:flex;flex-direction:column;align-items:center;gap:4px;
+    cursor:pointer;user-select:none;
+  }
+  .chat-mini .mini-star{
+    width:30px;height:30px;border-radius:50%;
+    background:radial-gradient(circle at 32% 30%,#fff 0%,#f6d98a 45%,#c99a3e 100%);
+    box-shadow:0 0 12px rgba(246,217,138,.6),0 0 22px rgba(246,217,138,.25);
+  }
+  .chat-mini .mini-name{
+    font-size:11px;color:var(--txt);max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+    text-shadow:0 1px 4px rgba(0,0,0,.6);
+  }
+  .chat-mini:hover .mini-star{box-shadow:0 0 16px rgba(246,217,138,.85),0 0 30px rgba(246,217,138,.4)}
   .chat-set-btn{min-width:34px !important;padding:0 !important;font-size:14px !important}
   .chat-settings{
     border-top:1px solid var(--line);padding:12px;display:flex;flex-direction:column;gap:12px;
@@ -420,7 +436,7 @@
 
 <!-- 聊天窗 -->
 <div class="panel chat-win hidden" id="chatWin">
-  <div class="hd"><span class="nm" id="chatName"></span><span class="x" id="chatClose">✕</span></div>
+  <div class="hd" id="chatDrag"><span class="nm" id="chatName"></span><span class="x" id="chatClose">✕</span></div>
   <div class="body" id="chatBody"></div>
   <div class="foot"><input id="chatInput" placeholder="留个言…"><button id="chatSend">留言</button><button class="chat-set-btn" id="chatSetBtn" title="会话设置">⚙</button></div>
   <div class="chat-settings hidden" id="chatSettings">
@@ -433,6 +449,12 @@
     </div></div>
     <div class="tip">白点（隐藏）对好友不显示在线状态。</div>
   </div>
+</div>
+
+<!-- 聊天缩成的小星球（停靠在好友右侧） -->
+<div class="chat-mini hidden" id="chatMini" title="点击展开聊天">
+  <div class="mini-star"></div>
+  <div class="mini-name" id="miniName"></div>
 </div>
 
 <script>
@@ -1257,10 +1279,15 @@
   function openChat(name){
     current=name;
     document.getElementById('chatName').textContent=name;
-    chatWin.classList.remove('hidden');
-    // 悬浮在夜空中，位置略随机
-    chatWin.style.left = Math.min(Math.max(40, W/2-340 + (Math.random()*120-60)), W-350)+'px';
-    chatWin.style.top = Math.max(30, H/2-220 + (Math.random()*100-50))+'px';
+    document.getElementById('miniName').textContent=name;
+    chatWin.classList.remove('hidden','minimized');
+    chatWin.style.opacity='1';
+    document.getElementById('chatMini').classList.add('hidden');
+    // 悬浮在夜空中，位置略随机（或恢复上次位置）
+    if(!chatWin.style.left){
+      chatWin.style.left = Math.min(Math.max(40, W/2-340 + (Math.random()*120-60)), W-350)+'px';
+      chatWin.style.top = Math.max(30, H/2-220 + (Math.random()*100-50))+'px';
+    }
     renderChat();
   }
   function renderChat(){
@@ -1271,7 +1298,60 @@
     });
     chatBody.scrollTop=chatBody.scrollHeight;
   }
-  document.getElementById('chatClose').onclick=()=>{ chatWin.classList.add('hidden'); current=''; };
+  document.getElementById('chatClose').onclick=()=>{
+    chatWin.classList.add('hidden');
+    document.getElementById('chatMini').classList.add('hidden');
+    chatWin.style.left=''; chatWin.style.top='';
+    current='';
+  };
+
+  // 聊天窗拖动（按住标题栏）
+  let chatDrag=null;
+  const chatDragBar=document.getElementById('chatDrag');
+  chatDragBar.addEventListener('mousedown',e=>{
+    if(e.target.id==='chatClose') return;
+    e.preventDefault();
+    const rect=chatWin.getBoundingClientRect();
+    chatDrag={dx:e.clientX-rect.left, dy:e.clientY-rect.top};
+  });
+  window.addEventListener('mousemove',e=>{
+    if(!chatDrag) return;
+    chatWin.style.left=Math.max(0,Math.min(W-chatWin.offsetWidth,e.clientX-chatDrag.dx))+'px';
+    chatWin.style.top=Math.max(0,Math.min(H-chatWin.offsetHeight,e.clientY-chatDrag.dy))+'px';
+  });
+  window.addEventListener('mouseup',()=>{
+    if(!chatDrag) return;
+    chatDrag=null;
+    // 拖到底部区域 → 缩成星球
+    const rect=chatWin.getBoundingClientRect();
+    if(rect.bottom > H-90) minimizeChat();
+  });
+
+  // 缩成星球（停靠在"好友"按钮右侧）
+  function minimizeChat(){
+    if(!current) return;
+    chatWin.classList.add('minimized');
+    chatWin.style.opacity='0';
+    chatWin.style.pointerEvents='none';
+    const mini=document.getElementById('chatMini');
+    document.getElementById('miniName').textContent=current;
+    // 计算停靠位置：好友按钮右侧
+    const btn=document.getElementById('msgBtn').getBoundingClientRect();
+    const miniW=120;
+    mini.style.left=Math.min(W-miniW-10, btn.right+10)+'px';
+    mini.style.top=Math.max(20, btn.top-38)+'px';
+    mini.classList.remove('hidden');
+    setTimeout(()=>{ chatWin.classList.add('hidden'); },260);
+  }
+  document.getElementById('chatMini').onclick=()=>{
+    document.getElementById('chatMini').classList.add('hidden');
+    chatWin.classList.remove('hidden','minimized');
+    chatWin.style.opacity='1'; chatWin.style.pointerEvents='auto';
+    // 恢复到中部偏下
+    chatWin.style.left=Math.min(Math.max(40,W/2-160),W-350)+'px';
+    chatWin.style.top=Math.max(30,H/2-190)+'px';
+    renderChat();
+  };
   async function send(){
     if(!loggedIn){ toast('登录后才能留言'); return; }
     if(current===currentUser){ toast('不能给自己发消息'); return; }
@@ -1446,7 +1526,8 @@
   document.addEventListener('mousedown', e=>{
     if(e.target.tagName==='INPUT') return;
     if(e.target.closest('#settingsBtn')||e.target.closest('#msgBtn')||e.target.closest('#meBtn')) return;
-    const ids=['loginModal','registerModal','forgotModal','starCard','msgPanel','chatWin','settingsPanel','searchResult','confirmBox'];
+    // chatWin 不在名单里：对话框只能点右上角 × 关闭
+    const ids=['loginModal','registerModal','forgotModal','starCard','msgPanel','settingsPanel','searchResult','confirmBox'];
     const boxes=ids.map(id=>document.getElementById(id)).filter(Boolean);
     if(boxes.some(b=>!b.classList.contains('hidden') && b.contains(e.target))) return;
     const settingsWasOpen=!document.getElementById('settingsPanel').classList.contains('hidden');
