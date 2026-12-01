@@ -1009,14 +1009,17 @@
     registeredUsers = r.users || [];
     profiles = r.profiles || {};
     statuses = r.statuses || {};
-    requests = r.requests || [];
-    if(loggedIn) friends = r.friends || [];
-    chats = {};
-    (r.messages||[]).forEach(m=>{
-      const other = m.from===currentUser ? m.to : m.from;
-      if(!chats[other]) chats[other]=[];
-      chats[other].push({from: m.from===currentUser?'me':'them', text:m.text});
-    });
+    // 未登录时保留本地好友/聊天，不用空数据覆盖
+    if(loggedIn){
+      requests = r.requests || [];
+      friends = r.friends || [];
+      chats = {};
+      (r.messages||[]).forEach(m=>{
+        const other = m.from===currentUser ? m.to : m.from;
+        if(!chats[other]) chats[other]=[];
+        chats[other].push({from: m.from===currentUser?'me':'them', text:m.text});
+      });
+    }
     if(r.self){ myNickname=r.self.nickname; myBio=r.self.bio; myStatus=r.self.status||'online'; myAutoReply=!!r.self.autoReply; }
     // 自己的星星显示昵称
     if(loggedIn && myNickname) visitor.name=myNickname;
@@ -1275,13 +1278,15 @@
   const chatWin=document.getElementById('chatWin');
   const chatBody=document.getElementById('chatBody');
   const chatInput=document.getElementById('chatInput');
-  let current='';
+  let current='', chatDragged=false;
   function openChat(name){
     current=name;
+    chatDragged=false;
     document.getElementById('chatName').textContent=name;
     document.getElementById('miniName').textContent=name;
     chatWin.classList.remove('hidden','minimized');
     chatWin.style.opacity='1';
+    chatWin.style.pointerEvents='auto';
     document.getElementById('chatMini').classList.add('hidden');
     // 悬浮在夜空中，位置略随机（或恢复上次位置）
     if(!chatWin.style.left){
@@ -1299,10 +1304,15 @@
     chatBody.scrollTop=chatBody.scrollHeight;
   }
   document.getElementById('chatClose').onclick=()=>{
-    chatWin.classList.add('hidden');
-    document.getElementById('chatMini').classList.add('hidden');
-    chatWin.style.left=''; chatWin.style.top='';
-    current='';
+    // 未拖动过 → 缩回星球；拖动过 → 真正关闭
+    if(chatDragged){
+      chatWin.classList.add('hidden');
+      document.getElementById('chatMini').classList.add('hidden');
+      chatWin.style.left=''; chatWin.style.top='';
+      current='';
+    }else{
+      minimizeChat();
+    }
   };
 
   // 聊天窗拖动（按住标题栏）
@@ -1316,6 +1326,7 @@
   });
   window.addEventListener('mousemove',e=>{
     if(!chatDrag) return;
+    chatDragged=true;
     chatWin.style.left=Math.max(0,Math.min(W-chatWin.offsetWidth,e.clientX-chatDrag.dx))+'px';
     chatWin.style.top=Math.max(0,Math.min(H-chatWin.offsetHeight,e.clientY-chatDrag.dy))+'px';
   });
@@ -1335,19 +1346,20 @@
     chatWin.style.pointerEvents='none';
     const mini=document.getElementById('chatMini');
     document.getElementById('miniName').textContent=current;
-    // 计算停靠位置：好友按钮右侧
+    // 计算停靠位置：好友按钮右侧，且与按钮在同一水平线（平行对齐）
     const btn=document.getElementById('msgBtn').getBoundingClientRect();
-    const miniW=120;
+    const miniW=120, miniH=48;
     mini.style.left=Math.min(W-miniW-10, btn.right+10)+'px';
-    mini.style.top=Math.max(20, btn.top-38)+'px';
+    mini.style.top=Math.max(10, (btn.top+btn.height/2) - miniH/2)+'px';
     mini.classList.remove('hidden');
     setTimeout(()=>{ chatWin.classList.add('hidden'); },260);
   }
   document.getElementById('chatMini').onclick=()=>{
     document.getElementById('chatMini').classList.add('hidden');
+    chatDragged=false;
     chatWin.classList.remove('hidden','minimized');
     chatWin.style.opacity='1'; chatWin.style.pointerEvents='auto';
-    // 恢复到中部偏下
+    // 恢复到中部偏下（之后仍可拖动）
     chatWin.style.left=Math.min(Math.max(40,W/2-160),W-350)+'px';
     chatWin.style.top=Math.max(30,H/2-190)+'px';
     renderChat();
@@ -1538,6 +1550,7 @@
 
   holoLoop();
 
+  window.addEventListener('beforeunload', save);
   updateBadge();
   checkDeep();
   if(loggedIn && currentUser){ visitor.name=currentUser; showMeMarker=true; }
