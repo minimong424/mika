@@ -1,0 +1,1291 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mika</title>
+<style>
+  :root{
+    --line: rgba(198,204,214,.30);
+    --line-strong: rgba(198,204,214,.46);
+    --panel: rgba(26,28,32,.40);
+    --panel-solid: rgba(22,24,28,.62);
+    --txt: rgba(212,216,224,.88);
+    --txt-dim: rgba(178,184,194,.55);
+    --radius: 5px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{width:100%;height:100%;overflow:hidden;background:#050608}
+  body{font-family:Arial,sans-serif;color:var(--txt);font-size:15px;-webkit-font-smoothing:antialiased;user-select:none;-webkit-user-select:none}
+  input,textarea{user-select:text;-webkit-user-select:text}
+  canvas{position:fixed;inset:0;display:block;cursor:grab}
+  canvas.dragging{cursor:grabbing}
+
+  /* 统一面板风格 */
+  .panel{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    backdrop-filter:blur(9px);
+    -webkit-backdrop-filter:blur(9px);
+    box-shadow:0 12px 40px rgba(0,0,0,.28);
+  }
+  .hidden{display:none !important}
+
+  /* 右上角纯文字入口 */
+  .top-actions{position:fixed;top:22px;right:28px;display:flex;gap:22px;z-index:20}
+  .top-actions span{
+    font-size:15px;color:var(--txt-dim);cursor:pointer;letter-spacing:.06em;
+    transition:color .22s ease;user-select:none;
+  }
+  .top-actions span:hover{color:var(--txt)}
+
+  /* 底部搜索 + 消息 */
+  .bottom-bar{
+    position:fixed;bottom:26px;left:50%;transform:translateX(-50%);
+    display:flex;align-items:center;gap:12px;z-index:20;
+  }
+  #search{
+    width:330px;height:38px;padding:0 14px;
+    background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);
+    color:var(--txt);font-size:14px;outline:none;backdrop-filter:blur(9px);
+    transition:border-color .2s ease;
+  }
+  #search::placeholder{color:var(--txt-dim)}
+  #search:focus{border-color:var(--line-strong)}
+  .icon-btn{
+    position:relative;
+    height:38px;min-width:64px;padding:0 14px;
+    background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);
+    color:var(--txt-dim);font-size:14px;cursor:pointer;backdrop-filter:blur(9px);
+    transition:color .2s ease,border-color .2s ease;
+  }
+  .icon-btn:hover,.icon-btn.active{color:var(--txt);border-color:var(--line-strong)}
+  .icon-btn .badge{
+    position:absolute;top:-7px;right:-7px;min-width:17px;height:17px;line-height:17px;
+    padding:0 4px;text-align:center;border-radius:9px;background:#d9534f;
+    font-size:10px;color:#fff;box-shadow:0 2px 8px rgba(0,0,0,.35);
+  }
+
+  /* 登录 / 注册 / 找回 */
+  .modal{
+    position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);
+    width:320px;padding:28px 26px 24px;z-index:40;
+    display:flex;flex-direction:column;gap:14px;
+  }
+  .modal h2{font-size:16px;font-weight:500;letter-spacing:.1em;margin-bottom:6px;color:var(--txt)}
+  .modal label{font-size:12px;color:var(--txt-dim);margin-bottom:-6px}
+  .modal input{
+    height:36px;padding:0 12px;background:rgba(10,12,15,.28);
+    border:1px solid var(--line);border-radius:var(--radius);
+    color:var(--txt);font-size:14px;outline:none;
+  }
+  .modal input:focus{border-color:var(--line-strong)}
+  .modal .code-row{display:flex;gap:8px}
+  .modal .code-row input{flex:1}
+  .modal .code-row button{
+    width:88px;background:rgba(10,12,15,.28);border:1px solid var(--line);
+    border-radius:var(--radius);color:var(--txt-dim);font-size:12px;cursor:pointer;
+  }
+  .modal .code-row button:hover{color:var(--txt)}
+  .primary-btn{
+    height:36px;margin-top:4px;background:rgba(190,196,206,.10);
+    border:1px solid var(--line-strong);border-radius:var(--radius);
+    color:var(--txt);font-size:14px;cursor:pointer;letter-spacing:.1em;
+    transition:background .2s ease;
+  }
+  .primary-btn:hover{background:rgba(190,196,206,.18)}
+  .modal .links{display:flex;justify-content:space-between;font-size:12px;color:var(--txt-dim)}
+  .modal .links span{cursor:pointer}
+  .modal .links span:hover{color:var(--txt)}
+  .modal .close{
+    position:absolute;top:10px;right:14px;color:var(--txt-dim);cursor:pointer;font-size:18px;line-height:1;
+  }
+  .modal .close:hover{color:var(--txt)}
+  .modal .tip{font-size:11px;color:var(--txt-dim);line-height:1.6}
+
+  /* 星星悬浮信息 */
+  .star-tip{
+    position:fixed;z-index:30;pointer-events:none;
+    padding:9px 12px;max-width:220px;
+    background:var(--panel-solid);border:1px solid var(--line);border-radius:var(--radius);
+    backdrop-filter:blur(9px);font-size:13px;line-height:1.6;
+    transform:translate(-50%,-115%);
+  }
+  .star-tip .nm{color:var(--txt);font-size:14px}
+  .star-tip .bio{color:var(--txt-dim);font-size:12px;margin-top:3px}
+
+  /* 星星点击卡片 */
+  .star-card{
+    position:fixed;z-index:45;width:240px;padding:18px 18px 16px;
+    display:flex;flex-direction:column;gap:10px;
+  }
+  .star-card .name{font-size:16px;letter-spacing:.05em}
+  .star-card .bio{font-size:13px;color:var(--txt-dim);line-height:1.6}
+  .star-card .row{display:flex;gap:8px;margin-top:4px}
+  .star-card .row button{flex:1;height:32px;font-size:13px}
+
+  /* 消息面板 */
+  .msg-panel{
+    position:fixed;right:28px;bottom:76px;width:290px;height:430px;z-index:35;
+    display:flex;flex-direction:column;overflow:hidden;
+  }
+  .msg-panel .tabs{display:flex;border-bottom:1px solid var(--line)}
+  .msg-panel .tabs div{
+    flex:1;text-align:center;padding:12px 0;font-size:13px;color:var(--txt-dim);cursor:pointer;
+  }
+  .msg-panel .tabs div.active{color:var(--txt);border-bottom:1px solid var(--line-strong)}
+  .msg-panel .list{flex:1;overflow-y:auto;padding:8px}
+  .msg-panel .list::-webkit-scrollbar{width:4px}
+  .msg-panel .list::-webkit-scrollbar-thumb{background:rgba(190,196,206,.2);border-radius:2px}
+  .msg-item{
+    padding:11px 10px;border-radius:4px;cursor:pointer;display:flex;
+    justify-content:space-between;align-items:center;gap:8px;
+  }
+  .msg-item:hover{background:rgba(190,196,206,.07)}
+  .msg-item .who{font-size:13px;color:var(--txt)}
+  .msg-item .preview{font-size:11px;color:var(--txt-dim);margin-top:4px;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .msg-item .dot{width:6px;height:6px;border-radius:50%;background:rgba(200,205,215,.75);flex:none}
+  .empty{text-align:center;color:var(--txt-dim);font-size:12px;padding:30px 10px;line-height:1.8}
+
+  /* 聊天窗 */
+  .chat-win{
+    position:fixed;z-index:50;width:320px;height:380px;
+    display:flex;flex-direction:column;overflow:hidden;
+  }
+  .chat-win .hd{
+    padding:12px 14px;border-bottom:1px solid var(--line);
+    display:flex;justify-content:space-between;align-items:center;
+  }
+  .chat-win .hd .nm{font-size:14px}
+  .chat-win .hd .x{cursor:pointer;color:var(--txt-dim);font-size:17px;line-height:1}
+  .chat-win .hd .x:hover{color:var(--txt)}
+  .chat-win .body{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:9px}
+  .chat-win .body::-webkit-scrollbar{width:4px}
+  .chat-win .body::-webkit-scrollbar-thumb{background:rgba(190,196,206,.2);border-radius:2px}
+  .bubble{max-width:78%;padding:8px 11px;border-radius:4px;font-size:13px;line-height:1.55;word-break:break-word}
+  .bubble.them{align-self:flex-start;background:rgba(190,196,206,.08);border:1px solid rgba(198,204,214,.14)}
+  .bubble.me{align-self:flex-end;background:rgba(190,196,206,.15);border:1px solid rgba(198,204,214,.20)}
+  .chat-win .foot{display:flex;gap:8px;padding:10px;border-top:1px solid var(--line)}
+  .chat-win .foot input{
+    flex:1;height:32px;padding:0 10px;background:rgba(10,12,15,.25);
+    border:1px solid var(--line);border-radius:var(--radius);color:var(--txt);font-size:13px;outline:none;
+  }
+  .chat-win .foot button{
+    width:60px;background:rgba(190,196,206,.10);border:1px solid var(--line);
+    border-radius:var(--radius);color:var(--txt);font-size:13px;cursor:pointer;
+  }
+  .chat-win .foot button:hover{background:rgba(190,196,206,.18)}
+
+  /* 搜索结果 */
+  .search-result{
+    position:fixed;bottom:74px;left:50%;transform:translateX(-50%);
+    width:330px;max-height:260px;overflow-y:auto;z-index:36;padding:6px;
+  }
+  .search-result .msg-item{padding:9px 10px}
+  .search-result .add{
+    font-size:12px;color:var(--txt-dim);border:1px solid var(--line);
+    border-radius:3px;padding:3px 8px;cursor:pointer;white-space:nowrap;
+  }
+  .search-result .add:hover{color:var(--txt)}
+  .toast{
+    position:fixed;top:24px;left:50%;transform:translateX(-50%);z-index:90;
+    padding:9px 16px;background:var(--panel-solid);border:1px solid var(--line);
+    border-radius:var(--radius);font-size:13px;color:var(--txt);backdrop-filter:blur(9px);
+    animation:fadein .25s ease;
+  }
+  @keyframes fadein{from{opacity:0;transform:translate(-50%,-8px)}to{opacity:1;transform:translate(-50%,0)}}
+  .hint{
+    position:fixed;left:24px;bottom:24px;z-index:10;
+    font-size:11px;color:rgba(178,184,194,.26);line-height:1.9;user-select:none;
+  }
+  /* 设置入口 */
+  .settings-btn{
+    position:fixed;right:28px;bottom:26px;z-index:22;
+    width:34px;height:34px;display:flex;align-items:center;justify-content:center;
+    color:var(--txt-dim);font-size:20px;cursor:pointer;user-select:none;
+    border:1px solid transparent;border-radius:var(--radius);transition:color .2s,border-color .2s;
+  }
+  .settings-btn:hover{color:var(--txt);border-color:var(--line)}
+  .settings-panel{
+    position:fixed;right:24px;bottom:72px;width:300px;z-index:42;
+    max-height:calc(100vh - 96px);overflow-y:auto;
+    padding:14px;display:flex;flex-direction:column;gap:12px;
+  }
+  .holo-stage{position:relative;height:140px;overflow:hidden}
+  #holoCanvas{position:absolute;inset:0;width:100%;height:100%}
+  .holo-line{
+    position:absolute;left:6%;right:6%;bottom:20px;height:1px;
+    background:linear-gradient(90deg,transparent,rgba(170,225,255,.9),transparent);
+    box-shadow:0 0 8px rgba(150,215,255,.8),0 0 20px rgba(150,215,255,.4);
+  }
+  .holo-scan{
+    position:absolute;inset:0;pointer-events:none;
+    background:repeating-linear-gradient(0deg,rgba(150,215,255,.05) 0 1px,transparent 1px 4px);
+  }
+  .settings-body{display:flex;flex-direction:column;gap:12px}
+  .settings-body .grp{display:flex;flex-direction:column;gap:7px}
+  .settings-body .grp>label{font-size:12px;color:var(--txt-dim)}
+  .shape-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+  .shape-grid button,.type-grid button{
+    height:30px;background:rgba(10,12,15,.25);border:1px solid var(--line);
+    border-radius:var(--radius);color:var(--txt-dim);font-size:11px;cursor:pointer;
+  }
+  .shape-grid button:hover,.type-grid button:hover{color:var(--txt)}
+  .shape-grid button.on,.type-grid button.on{
+    color:var(--txt);border-color:var(--line-strong);background:rgba(190,196,206,.12);
+  }
+  .type-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+  .color-row{display:flex;align-items:center;gap:8px}
+  .color-row input[type=color]{
+    width:40px;height:28px;padding:0;background:none;border:1px solid var(--line);
+    border-radius:var(--radius);cursor:pointer;
+  }
+  .color-row .hex{font-size:12px;color:var(--txt-dim);letter-spacing:.05em}
+  .swatches{display:flex;gap:6px;flex-wrap:wrap}
+  .swatches i{
+    width:18px;height:18px;border-radius:3px;border:1px solid var(--line);
+    cursor:pointer;display:block;
+  }
+  /* 深空提示 */
+  .deep-space{
+    position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:15;
+    text-align:center;cursor:pointer;user-select:none;
+  }
+  .deep-main{font-size:14px;color:rgba(200,205,215,.6);letter-spacing:.08em}
+  .deep-sub{font-size:12px;color:rgba(178,184,194,.4);margin-top:10px}
+  .deep-space:hover .deep-main,.deep-space:hover .deep-sub{color:rgba(220,225,235,.85)}
+</style>
+</head>
+<body>
+<canvas id="sky"></canvas>
+
+<div class="hint">左键拖动 · 平移星空<br>按住滚轮 · 旋转星域<br>滚轮滚动 · 缩放空间</div>
+
+<div class="deep-space hidden" id="deepSpace">
+  <div class="deep-main">你似乎探索到了无人的深空......</div>
+  <div class="deep-sub">点击回到属于自己的星域</div>
+</div>
+
+<div class="top-actions">
+  <span id="openLogin">登录</span>
+  <span id="openRegister">注册</span>
+</div>
+
+<!-- 登录 -->
+<div class="panel modal hidden" id="loginModal">
+  <div class="close" data-close>✕</div>
+  <h2>登录</h2>
+  <label>账号</label>
+  <input id="loginUser" placeholder="账号">
+  <label>密码</label>
+  <input id="loginPwd" type="password" placeholder="密码">
+  <button class="primary-btn" id="loginSubmit">登录</button>
+  <div class="links"><span id="toForgot">忘记密码？</span><span id="toRegister">没有账号，注册</span></div>
+</div>
+
+<!-- 注册 -->
+<div class="panel modal hidden" id="registerModal">
+  <div class="close" data-close>✕</div>
+  <h2>注册</h2>
+  <label>用户名</label>
+  <input id="regUser" placeholder="设置用户名">
+  <div class="tip" id="regUserTip"></div>
+  <label>密码</label>
+  <input id="regPwd" type="password" placeholder="设置密码">
+  <button class="primary-btn" id="regSubmit">注册并进入</button>
+  <div class="links"><span id="toLogin">已有账号，登录</span></div>
+</div>
+
+<!-- 找回密码 -->
+<div class="panel modal hidden" id="forgotModal">
+  <div class="close" data-close>✕</div>
+  <h2>找回密码</h2>
+  <label>账号</label>
+  <input id="forgotUser" placeholder="注册账号">
+  <label>新密码</label>
+  <input id="forgotPwd" type="password" placeholder="设置新密码">
+  <button class="primary-btn" id="forgotSubmit">确认找回</button>
+  <div class="tip">账号密码为本地模拟，随意填写即可继续。</div>
+</div>
+
+<!-- 星星信息悬浮 -->
+<div class="star-tip hidden" id="starTip"></div>
+
+<!-- 星星卡片 -->
+<div class="panel star-card hidden" id="starCard">
+  <div class="name" id="scName"></div>
+  <div class="bio" id="scBio"></div>
+  <div class="row">
+    <button class="primary-btn" id="scAdd">加为好友</button>
+    <button class="primary-btn" id="scClose">关闭</button>
+  </div>
+</div>
+
+<!-- 底部 -->
+<div class="bottom-bar">
+  <button class="icon-btn" id="meBtn">自己</button>
+  <input id="search" placeholder="搜索已注册的朋友…" autocomplete="off">
+  <button class="icon-btn" id="msgBtn">好友<span class="badge hidden" id="msgBadge">0</span></button>
+</div>
+
+<!-- 右下角设置 -->
+<div class="settings-btn" id="settingsBtn" title="星星设置">⚙</div>
+<div class="panel settings-panel hidden" id="settingsPanel">
+  <div class="holo-stage">
+    <canvas id="holoCanvas"></canvas>
+    <div class="holo-line"></div>
+    <div class="holo-scan"></div>
+  </div>
+  <div class="settings-body">
+    <div class="grp">
+      <label>形状</label>
+      <div class="shape-grid" id="shapeGrid"></div>
+    </div>
+    <div class="grp">
+      <label>颜色 · 手动调整色域</label>
+      <div class="color-row">
+        <input type="color" id="colorPicker" value="#f8e4bc">
+        <span class="hex" id="colorHex">#F8E4BC</span>
+      </div>
+      <div class="swatches" id="swatches"></div>
+    </div>
+    <div class="grp">
+      <label>类型</label>
+      <div class="type-grid" id="typeGrid"></div>
+    </div>
+    <div class="grp">
+      <label>昵称</label>
+      <input id="profileNick" placeholder="你的昵称" style="height:30px;padding:0 10px;background:rgba(10,12,15,.25);border:1px solid var(--line);border-radius:var(--radius);color:var(--txt);font-size:12px;outline:none">
+    </div>
+    <div class="grp">
+      <label>一句话自我介绍</label>
+      <input id="profileBio" placeholder="介绍自己" style="height:30px;padding:0 10px;background:rgba(10,12,15,.25);border:1px solid var(--line);border-radius:var(--radius);color:var(--txt);font-size:12px;outline:none">
+    </div>
+    <button class="primary-btn" id="profileSave" style="height:32px;font-size:13px">保存资料</button>
+  </div>
+</div>
+
+<!-- 搜索结果 -->
+<div class="panel search-result hidden" id="searchResult"></div>
+
+<!-- 消息面板 -->
+<div class="panel msg-panel hidden" id="msgPanel">
+  <div class="tabs">
+    <div class="active" data-tab="chat">留言</div>
+    <div data-tab="friend">好友</div>
+  </div>
+  <div class="list" id="msgList"></div>
+</div>
+
+<!-- 聊天窗 -->
+<div class="panel chat-win hidden" id="chatWin">
+  <div class="hd"><span class="nm" id="chatName"></span><span class="x" id="chatClose">✕</span></div>
+  <div class="body" id="chatBody"></div>
+  <div class="foot"><input id="chatInput" placeholder="留个言…"><button id="chatSend">留言</button></div>
+</div>
+
+<script>
+(function(){
+  'use strict';
+  async function api(p,opt){
+    try{
+      const r=await fetch(p,Object.assign({headers:{'Content-Type':'application/json'}},opt||{}));
+      return await r.json();
+    }catch(e){ return {ok:false,msg:'服务器连接失败'}; }
+  }
+  const canvas = document.getElementById('sky');
+  const ctx = canvas.getContext('2d');
+  let W = 0, H = 0, DPR = 1;
+  function resize(){
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth; H = window.innerHeight;
+    canvas.width = W * DPR; canvas.height = H * DPR;
+    canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+  }
+  window.addEventListener('resize', resize); resize();
+
+  /* ---------- 3D 星空 ---------- */
+  const names = ['林间风','Aria','沉默的鲸','南枝','Tomo','晚星','青禾','Mika','归途','小满','夜航','溯光','云雀','白露','拾一','青野'];
+  const bios = [
+    '喜欢在深夜里收集微光。','做设计，也写代码。','路过这里，留下一颗星。',
+    '正在寻找同频的人。','安静地发光。','记录生活里的细小瞬间。',
+    '一枚漂浮的观测者。','愿星空不眠。','慢慢来，比较快。','在这里等你。'
+  ];
+  const palette = [
+    [255,212,110], // 金
+    [168,206,240], // 浅蓝
+    [255,232,140], // 黄
+    [214,219,227], // 浅灰
+    [246,198,212], // 淡粉
+    [190,170,236], // 紫
+    [178,206,172]  // 鼠尾草绿
+  ];
+
+  let stars = [];
+  let uid = 1;
+  function makeStar(user, idx){
+    const theta=Math.random()*Math.PI*2;
+    const phi=Math.acos(2*Math.random()-1);
+    const rr=Math.pow(Math.random(),.75)*3800;
+    const wobble=1+.24*Math.sin(theta*3+phi*2)+.16*Math.cos(phi*4-theta);
+    const s = {
+      id: uid++,
+      x: rr*Math.sin(phi)*Math.cos(theta)*wobble*1.25,
+      y: rr*Math.sin(phi)*Math.sin(theta)*wobble,
+      z: rr*Math.cos(phi)*wobble*.9,
+      phase: Math.random()*Math.PI*2,
+      speed: .8 + Math.random()*1.8,
+      r: user ? 3.2 + Math.random()*1.6 : 1.1 + Math.random()*1.9,
+      c: palette[Math.floor(Math.random()*palette.length)],
+      user: !!user
+    };
+    if(user){
+      s.name = names[idx % names.length] + (idx >= names.length ? Math.floor(idx/names.length)+1 : '');
+      s.bio = bios[Math.floor(Math.random()*bios.length)];
+    }
+    return s;
+  }
+  for(let i=0;i<900;i++) stars.push(makeStar(false,i));
+  for(let i=0;i<14;i++) stars.push(makeStar(true,i));
+
+  // 每位访客增加一颗星（localStorage 记录访问次数）
+  let visits = 1;
+  try{ visits = parseInt(localStorage.getItem('starfield_visits')||'0',10)+1; localStorage.setItem('starfield_visits',visits); }catch(e){}
+  const visitor = makeStar(true, 14 + visits);
+  visitor.name = '访客 · ' + String(visits).padStart(3,'0');
+  visitor.bio = '刚刚路过这片星空';
+  // 固定自己的星在视觉中心，避免与他人的星混淆
+  visitor.x = 0; visitor.y = 0; visitor.z = 180;
+  visitor.c = [255,214,120];
+  visitor.r = 4.4;
+  visitor.isMe = true;
+  stars.push(visitor);
+
+  /* ---------- 我的星星：形状与外观 ---------- */
+  const shapes = [
+    {id:'triangle',name:'三角形'},
+    {id:'spiky',name:'带刺球'},
+    {id:'cheese',name:'奶酪三角'},
+    {id:'moon',name:'月球'},
+    {id:'basketball',name:'篮球'},
+    {id:'football',name:'足球'},
+    {id:'tennis',name:'网球'},
+    {id:'bubble',name:'泡泡'},
+    {id:'flower',name:'花朵'},
+    {id:'rivet',name:'铆钉'},
+    {id:'nut',name:'螺母'}
+  ];
+  const types = [
+    {id:'twinkle',name:'闪烁'},
+    {id:'steady',name:'常亮'},
+    {id:'pulse',name:'脉冲'}
+  ];
+  let myShape='triangle', myColor='#f8e4bc', myType='twinkle';
+  try{
+    myShape=localStorage.getItem('sf_shape')||'triangle';
+    myColor=localStorage.getItem('sf_color')||'#f8e4bc';
+    myType=localStorage.getItem('sf_type')||'twinkle';
+  }catch(e){}
+  function saveMy(){
+    try{
+      localStorage.setItem('sf_shape',myShape);
+      localStorage.setItem('sf_color',myColor);
+      localStorage.setItem('sf_type',myType);
+    }catch(e){}
+  }
+  function hexRgb(h){
+    h=h.replace('#',''); if(h.length===3) h=h.split('').map(x=>x+x).join('');
+    return [parseInt(h.slice(0,2),16)||0,parseInt(h.slice(2,4),16)||0,parseInt(h.slice(4,6),16)||0];
+  }
+  function shapeFill(c,r,col,alpha){
+    const cr=Math.min(255,col[0]+20),cg=Math.min(255,col[1]+20),cb=Math.min(255,col[2]+20);
+    const dr=Math.round(col[0]*.55),dg=Math.round(col[1]*.55),db=Math.round(col[2]*.55);
+    const g=c.createRadialGradient(-r*.35,-r*.35,r*.05,0,0,r);
+    g.addColorStop(0,`rgba(255,255,255,${Math.min(1,alpha*1.05)})`);
+    g.addColorStop(.35,`rgba(${cr},${cg},${cb},${alpha})`);
+    g.addColorStop(1,`rgba(${dr},${dg},${db},${alpha*.35})`);
+    return g;
+  }
+  function poly(c,n,radius,rot){
+    c.beginPath();
+    for(let i=0;i<n;i++){
+      const a=rot+i*Math.PI*2/n;
+      const x=Math.cos(a)*radius, y=Math.sin(a)*radius;
+      i?c.lineTo(x,y):c.moveTo(x,y);
+    }
+    c.closePath();
+  }
+  function drawShape(c,x,y,r,hex,shape,ang,alpha){
+    const col=hexRgb(hex);
+    c.save(); c.translate(x,y);
+    const halo=c.createRadialGradient(0,0,0,0,0,r*3.4);
+    halo.addColorStop(0,`rgba(${col[0]},${col[1]},${col[2]},${alpha*.34})`);
+    halo.addColorStop(.45,`rgba(${col[0]},${col[1]},${col[2]},${alpha*.09})`);
+    halo.addColorStop(1,`rgba(${col[0]},${col[1]},${col[2]},0)`);
+    c.fillStyle=halo; c.beginPath(); c.arc(0,0,r*3.4,0,7); c.fill();
+    c.rotate(ang);
+    const fill=shapeFill(c,r,col,alpha);
+    const cr=Math.min(255,col[0]+20),cg=Math.min(255,col[1]+20),cb=Math.min(255,col[2]+20);
+    const dr=Math.round(col[0]*.55),dg=Math.round(col[1]*.55),db=Math.round(col[2]*.55);
+    if(shape==='triangle'){
+      poly(c,3,r*1.18,-Math.PI/2); c.fillStyle=fill; c.fill();
+      c.strokeStyle=`rgba(255,255,255,${alpha*.35})`; c.lineWidth=Math.max(.5,r*.06); c.stroke();
+    }else if(shape==='spiky'){
+      for(let i=0;i<12;i++){
+        const a=i*Math.PI/6;
+        c.beginPath();
+        c.moveTo(Math.cos(a-.11)*r*.82,Math.sin(a-.11)*r*.82);
+        c.lineTo(Math.cos(a)*r*1.62,Math.sin(a)*r*1.62);
+        c.lineTo(Math.cos(a+.11)*r*.82,Math.sin(a+.11)*r*.82);
+        c.closePath(); c.fillStyle=`rgba(${cr},${cg},${cb},${alpha*.88})`; c.fill();
+      }
+      c.beginPath(); c.arc(0,0,r*.86,0,7); c.fillStyle=fill; c.fill();
+    }else if(shape==='cheese'){
+      poly(c,3,r*1.2,-Math.PI/2); c.fillStyle=fill; c.fill();
+      c.fillStyle=`rgba(${dr},${dg},${db},${alpha*.9})`;
+      [[-.28,-.12,.17],[.26,.18,.12],[.06,-.4,.09]].forEach(v=>{
+        c.beginPath(); c.arc(v[0]*r,v[1]*r,v[2]*r,0,7); c.fill();
+      });
+    }else if(shape==='moon'){
+      c.beginPath();
+      c.moveTo(r*.62,-r*.86);
+      c.quadraticCurveTo(-r*.72,-r, -r*.62,0);
+      c.quadraticCurveTo(-r*.72,r, r*.62,r*.86);
+      c.quadraticCurveTo(-r*.08,0, r*.62,-r*.86);
+      c.closePath(); c.fillStyle=fill; c.fill();
+    }else if(shape==='basketball'){
+      c.beginPath(); c.arc(0,0,r,0,7); c.fillStyle=fill; c.fill();
+      c.strokeStyle=`rgba(38,22,12,${alpha*.85})`; c.lineWidth=Math.max(.7,r*.09);
+      c.beginPath();
+      c.moveTo(-r,0); c.lineTo(r,0); c.moveTo(0,-r); c.lineTo(0,r);
+      c.moveTo(-r*.7,-r*.7); c.quadraticCurveTo(0,-r*.22,r*.7,-r*.7);
+      c.moveTo(-r*.7,r*.7); c.quadraticCurveTo(0,r*.22,r*.7,r*.7);
+      c.stroke();
+      c.beginPath(); c.arc(0,0,r,0,7); c.stroke();
+    }else if(shape==='football'){
+      c.beginPath(); c.arc(0,0,r,0,7); c.fillStyle=fill; c.fill();
+      c.fillStyle=`rgba(22,24,28,${alpha*.92})`;
+      poly(c,5,r*.34,-Math.PI/2); c.fill();
+      for(let i=0;i<5;i++){
+        const a=-Math.PI/2+i*Math.PI*2/5;
+        const x0=Math.cos(a)*r*.72, y0=Math.sin(a)*r*.72;
+        c.beginPath();
+        for(let j=0;j<5;j++){
+          const aa=a+j*Math.PI*2/5;
+          const px=x0+Math.cos(aa)*r*.15, py=y0+Math.sin(aa)*r*.15;
+          j?c.lineTo(px,py):c.moveTo(px,py);
+        }
+        c.closePath(); c.fill();
+      }
+    }else if(shape==='tennis'){
+      c.beginPath(); c.arc(0,0,r,0,7); c.fillStyle=fill; c.fill();
+      c.strokeStyle=`rgba(255,255,255,${alpha*.92})`; c.lineWidth=Math.max(.8,r*.1);
+      c.beginPath();
+      c.moveTo(-r*.9,-r*.36); c.quadraticCurveTo(-r*.14,-r*.08,-r*.9,r*.36);
+      c.moveTo(r*.9,r*.36); c.quadraticCurveTo(r*.14,r*.08,r*.9,-r*.36);
+      c.stroke();
+    }else if(shape==='bubble'){
+      const bg=c.createRadialGradient(-r*.3,-r*.35,r*.05,0,0,r);
+      bg.addColorStop(0,`rgba(255,255,255,${alpha*.55})`);
+      bg.addColorStop(.45,`rgba(${col[0]},${col[1]},${col[2]},${alpha*.12})`);
+      bg.addColorStop(.82,`rgba(${col[0]},${col[1]},${col[2]},${alpha*.22})`);
+      bg.addColorStop(1,`rgba(${cr},${cg},${cb},${alpha*.55})`);
+      c.beginPath(); c.arc(0,0,r,0,7); c.fillStyle=bg; c.fill();
+      c.strokeStyle=`rgba(255,255,255,${alpha*.55})`; c.lineWidth=Math.max(.5,r*.07);
+      c.beginPath(); c.arc(0,0,r,0,7); c.stroke();
+      c.fillStyle=`rgba(255,255,255,${alpha*.7})`;
+      c.beginPath(); c.ellipse(-r*.3,-r*.4,r*.18,r*.1,-.5,0,7); c.fill();
+    }else if(shape==='flower'){
+      for(let i=0;i<6;i++){
+        c.save(); c.rotate(i*Math.PI/3);
+        c.beginPath(); c.ellipse(0,-r*.62,r*.3,r*.55,0,0,7);
+        c.fillStyle=shapeFill(c,r*.55,col,alpha); c.fill();
+        c.restore();
+      }
+      c.beginPath(); c.arc(0,0,r*.34,0,7);
+      c.fillStyle=`rgba(${dr},${dg},${db},${alpha*.95})`; c.fill();
+      c.fillStyle=`rgba(255,255,255,${alpha*.9})`;
+      c.beginPath(); c.arc(-r*.1,-r*.1,Math.max(.5,r*.1),0,7); c.fill();
+    }else if(shape==='rivet'){
+      c.beginPath(); c.ellipse(0,r*.26,r*.85,r*.3,0,0,7);
+      c.fillStyle=`rgba(${dr},${dg},${db},${alpha*.9})`; c.fill();
+      c.beginPath(); c.arc(0,-r*.1,r*.78,0,7);
+      c.fillStyle=shapeFill(c,r*.78,col,alpha); c.fill();
+      c.strokeStyle=`rgba(255,255,255,${alpha*.5})`; c.lineWidth=Math.max(.5,r*.08);
+      c.beginPath(); c.arc(0,-r*.1,r*.5,Math.PI*1.1,Math.PI*1.9); c.stroke();
+    }else if(shape==='nut'){
+      poly(c,6,r*1.1,0);
+      c.fillStyle=shapeFill(c,r*1.1,col,alpha); c.fill();
+      c.strokeStyle=`rgba(${cr},${cg},${cb},${alpha*.8})`; c.lineWidth=Math.max(.5,r*.08); c.stroke();
+      c.beginPath(); c.arc(0,0,r*.4,0,7);
+      c.fillStyle='rgba(6,8,12,.85)'; c.fill();
+      c.strokeStyle=`rgba(255,255,255,${alpha*.35})`; c.lineWidth=Math.max(.5,r*.05); c.stroke();
+      c.fillStyle=`rgba(255,255,255,${alpha*.8})`;
+      c.beginPath(); c.arc(-r*.4,-r*.55,Math.max(.5,r*.12),0,7); c.fill();
+    }else{
+      c.beginPath(); c.arc(0,0,r,0,7); c.fillStyle=fill; c.fill();
+    }
+    c.fillStyle=`rgba(255,255,255,${alpha*.9})`;
+    c.beginPath(); c.arc(-r*.34,-r*.35,Math.max(.5,r*.15),0,7); c.fill();
+    c.restore();
+  }
+
+  // 视图状态
+  let rotX = -0.08, rotY = 0.12, panX = 0, panY = 0, zoom = 1;
+  let autoRot = 0, lastFrame = performance.now();
+  let drag = null, moved = false;
+  const FOCAL = 720, CAM_Z = 620;
+  let homeView = {panX:0, panY:0, rotX:rotX, rotY:rotY, zoom:zoom};
+  let settingsOpen=false, viewAnim=null, settingsReturnView=null, showMeMarker=false;
+  let meteors=[], nextMeteor=performance.now()+6000+Math.random()*8000;
+  function captureHome(){ homeView={panX,panY,rotX,rotY:rotY+autoRot,zoom}; }
+  function checkDeep(){
+    const d=Math.hypot(panX-homeView.panX, panY-homeView.panY);
+    document.getElementById('deepSpace').classList.toggle('hidden', d<=6000);
+  }
+  function focusMe(saveReturn){
+    if(saveReturn) settingsReturnView={panX,panY,rotX,rotY:rotY+autoRot,zoom};
+    const tz=Math.max(zoom,1.9), op=panX, opy=panY, oz=zoom;
+    zoom=tz; panX=0; panY=0;
+    const p=project(visitor);
+    panX=op; panY=opy; zoom=oz;
+    if(p) viewAnim={panX:W/2-p.x, panY:H/2-p.y, zoom:tz};
+  }
+  function restoreView(){
+    if(!settingsReturnView) return;
+    viewAnim={panX:settingsReturnView.panX, panY:settingsReturnView.panY,
+              zoom:settingsReturnView.zoom, rotX:settingsReturnView.rotX,
+              rotY:settingsReturnView.rotY-autoRot};
+    settingsReturnView=null;
+  }
+
+  function project(s){
+    const ry = rotY + autoRot;
+    const cy = Math.cos(ry), sy = Math.sin(ry);
+    const cx = Math.cos(rotX), sx = Math.sin(rotX);
+    let x = s.x, y = s.y, z = s.z;
+    let x1 = x*cy - z*sy, z1 = x*sy + z*cy;
+    let y1 = y*cx - z1*sx, z2 = y*sx + z1*cx;
+    z2 += CAM_Z;
+    if(z2 < 60) return null;
+    const k = FOCAL * zoom / z2;
+    return { x: W/2 + x1*k + panX, y: H/2 + y1*k + panY, k, z:z2 };
+  }
+
+  let t0 = performance.now();
+  function draw(){
+    const now = performance.now();
+    const dt = Math.min(.05, (now-lastFrame)/1000);
+    lastFrame = now;
+    if(!drag && !settingsOpen) autoRot += dt * 0.016;
+    if(viewAnim){
+      const k=.13;
+      panX+=(viewAnim.panX-panX)*k;
+      panY+=(viewAnim.panY-panY)*k;
+      zoom+=(viewAnim.zoom-zoom)*k;
+      if(viewAnim.rotX!==undefined) rotX+=(viewAnim.rotX-rotX)*k;
+      if(viewAnim.rotY!==undefined) rotY+=(viewAnim.rotY-rotY)*k;
+      if(Math.abs(panX-viewAnim.panX)<1 && Math.abs(panY-viewAnim.panY)<1 && Math.abs(zoom-viewAnim.zoom)<.01) viewAnim=null;
+    }
+    const t = (now-t0)/1000;
+    ctx.clearRect(0,0,W,H);
+    // 深邃背景
+    const g = ctx.createRadialGradient(W/2,H/2,0,W/2,H/2,Math.max(W,H)*.85);
+    g.addColorStop(0,'#0c0f16'); g.addColorStop(.55,'#080a10'); g.addColorStop(1,'#030407');
+    ctx.fillStyle = g; ctx.fillRect(0,0,W,H);
+
+    // 偶尔划过的流星
+    if(now>nextMeteor){
+      meteors.push({x:Math.random()*W*.7, y:Math.random()*H*.35,
+                    vx:3+Math.random()*4, vy:1+Math.random()*2, life:1});
+      nextMeteor=now+10000+Math.random()*15000;
+    }
+    for(let i=meteors.length-1;i>=0;i--){
+      const m=meteors[i];
+      m.x+=m.vx*dt*60; m.y+=m.vy*dt*60; m.life-=dt*.35;
+      if(m.life<=0||m.x>W+120||m.y>H+120){ meteors.splice(i,1); continue; }
+      const tail=80;
+      const mg=ctx.createLinearGradient(m.x,m.y,m.x-m.vx*tail/6,m.y-m.vy*tail/6);
+      mg.addColorStop(0,`rgba(255,255,235,${m.life*.85})`);
+      mg.addColorStop(1,'rgba(255,255,235,0)');
+      ctx.strokeStyle=mg; ctx.lineWidth=1.4;
+      ctx.beginPath(); ctx.moveTo(m.x,m.y); ctx.lineTo(m.x-m.vx*tail/6,m.y-m.vy*tail/6); ctx.stroke();
+    }
+
+    // 远观时整团星云散发柔光
+    const far = Math.max(0, .8 - zoom) * 1.5;
+    const glow = 1 + far * .9;
+    if(far > .02){
+      const c0=project({x:0,y:0,z:0});
+      if(c0){
+        const gr=Math.min(W,H)*.5*(.35+far);
+        const gg=ctx.createRadialGradient(c0.x,c0.y,0,c0.x,c0.y,gr);
+        gg.addColorStop(0,`rgba(150,185,238,${Math.min(.2,.16*far)})`);
+        gg.addColorStop(.55,`rgba(140,165,225,${Math.min(.09,.06*far)})`);
+        gg.addColorStop(1,'rgba(130,155,215,0)');
+        ctx.fillStyle=gg; ctx.beginPath(); ctx.arc(c0.x,c0.y,gr,0,7); ctx.fill();
+      }
+    }
+
+    // 按深度排序，远的先画
+    const list = [];
+    for(const s of stars){
+      const p = project(s); if(!p) continue;
+      if(p.x < -60 || p.x > W+60 || p.y < -60 || p.y > H+60) continue;
+      list.push({s,p});
+    }
+    list.sort((a,b)=>b.p.z-a.p.z);
+
+    for(const {s,p} of list){
+      const tw = .45 + .55*(.5+.5*Math.sin(t*s.speed+s.phase));
+      const alpha = Math.min(1, tw * (s.user ? .98 : .82) * glow);
+      const r = Math.max(1, s.r * p.k * 1.25);
+      if(s.isMe){
+        let a=alpha, rr=r;
+        if(myType==='steady') a=.96;
+        else if(myType==='pulse'){ a=.55+.45*(.5+.5*Math.sin(t*1.6)); rr*=1+.09*Math.sin(t*1.6); }
+        drawShape(ctx,p.x,p.y,Math.max(2.2,rr*1.25),myColor,myShape,t*.38,a);
+        continue;
+      }
+      const col = s.c;
+      const cr = Math.min(255,col[0]+18), cg = Math.min(255,col[1]+18), cb = Math.min(255,col[2]+18);
+      const dr = Math.round(col[0]*.5), dg = Math.round(col[1]*.5), db = Math.round(col[2]*.52);
+      const fine = s.user || r > 3.2;
+
+      // 外层柔光
+      const haloR = r * (fine ? (s.user ? 8 : 6) : 4.2) * (1+far*.5);
+      const halo = ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,haloR);
+      halo.addColorStop(0,`rgba(${col[0]},${col[1]},${col[2]},${alpha*(s.user?.34:.18)})`);
+      halo.addColorStop(.42,`rgba(${col[0]},${col[1]},${col[2]},${alpha*.07})`);
+      halo.addColorStop(1,`rgba(${col[0]},${col[1]},${col[2]},0)`);
+      ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(p.x,p.y,haloR,0,7); ctx.fill();
+
+      // 渐隐星芒：细长尖芒，缓慢旋转
+      if(fine && alpha > .45){
+        const rays = s.user ? 6 : 4;
+        const len = r * (s.user ? 5.4 : 3.6) * (.82+.32*tw);
+        const wid = Math.max(.55, r*(s.user?.26:.34));
+        const spin = s.user ? t*.12+s.phase : s.phase*.25;
+        for(let i=0;i<rays;i++){
+          const a = spin + i*Math.PI*2/rays;
+          const dx=Math.cos(a), dy=Math.sin(a);
+          const px=-dy, py=dx;
+          const rg=ctx.createLinearGradient(p.x,p.y,p.x+dx*len,p.y+dy*len);
+          rg.addColorStop(0,`rgba(255,255,255,${alpha*.88})`);
+          rg.addColorStop(.24,`rgba(${col[0]},${col[1]},${col[2]},${alpha*.42})`);
+          rg.addColorStop(1,`rgba(${col[0]},${col[1]},${col[2]},0)`);
+          ctx.fillStyle=rg;
+          ctx.beginPath();
+          ctx.moveTo(p.x+px*wid, p.y+py*wid);
+          ctx.lineTo(p.x+dx*len, p.y+dy*len);
+          ctx.lineTo(p.x-px*wid, p.y-py*wid);
+          ctx.closePath(); ctx.fill();
+        }
+      }
+
+      // 中层光晕
+      if(fine){
+        const midR=r*2.15;
+        const mid=ctx.createRadialGradient(p.x,p.y,r*.35,p.x,p.y,midR);
+        mid.addColorStop(0,`rgba(${col[0]},${col[1]},${col[2]},${alpha*.42})`);
+        mid.addColorStop(1,`rgba(${col[0]},${col[1]},${col[2]},0)`);
+        ctx.fillStyle=mid; ctx.beginPath(); ctx.arc(p.x,p.y,midR,0,7); ctx.fill();
+      }
+
+      // 立体球体：左上高光 → 提亮主色 → 主色 → 边缘暗部
+      const ball = ctx.createRadialGradient(p.x-r*.38,p.y-r*.38,r*.06,p.x,p.y,r);
+      ball.addColorStop(0,`rgba(255,255,255,${Math.min(1,alpha*1.05)})`);
+      ball.addColorStop(.32,`rgba(${cr},${cg},${cb},${alpha})`);
+      ball.addColorStop(.72,`rgba(${col[0]},${col[1]},${col[2]},${alpha})`);
+      ball.addColorStop(1,`rgba(${dr},${dg},${db},${alpha*.32})`);
+      ctx.fillStyle = ball; ctx.beginPath(); ctx.arc(p.x,p.y,r,0,7); ctx.fill();
+
+      // 亮核 + 镜面高光
+      ctx.fillStyle = `rgba(255,255,255,${Math.min(1,alpha*1.1)})`;
+      ctx.beginPath(); ctx.arc(p.x,p.y,Math.max(.7,r*.32),0,7); ctx.fill();
+      ctx.fillStyle = `rgba(255,255,255,${alpha*.95})`;
+      ctx.beginPath(); ctx.arc(p.x-r*.32,p.y-r*.32,Math.max(.45,r*.20),0,7); ctx.fill();
+    }
+
+    // 登录后在自己星星上方悬浮亮黄色倒三角（带呼吸浮动）
+    if(showMeMarker){
+      const mp=project(visitor);
+      if(mp && mp.x>-30 && mp.x<W+30 && mp.y>-30 && mp.y<H+30){
+        const mr=Math.max(6, visitor.r*mp.k*1.6);
+        const float=Math.sin(t*2)*3;
+        const ty=mp.y-mr-16+float;
+        const hw=6, hh=11;
+        ctx.fillStyle='rgba(255,214,64,.98)';
+        ctx.shadowColor='rgba(255,214,64,.9)'; ctx.shadowBlur=14;
+        ctx.beginPath();
+        ctx.moveTo(mp.x, ty+hh);
+        ctx.lineTo(mp.x-hw, ty);
+        ctx.lineTo(mp.x+hw, ty);
+        ctx.closePath(); ctx.fill();
+        ctx.shadowBlur=0;
+      }
+    }
+    requestAnimationFrame(draw);
+  }
+  draw();
+
+  /* ---------- 鼠标交互 ---------- */
+  document.addEventListener('contextmenu', e=>e.preventDefault());
+  document.addEventListener('auxclick', e=>e.preventDefault());
+  document.addEventListener('dragstart', e=>e.preventDefault());
+  window.addEventListener('mousedown', e=>{ if(e.button===2) e.preventDefault(); }, true);
+  window.addEventListener('pointerdown', e=>{ if(e.button===2) e.preventDefault(); }, true);
+  window.addEventListener('pointermove', e=>{ if(drag) e.preventDefault(); }, true);
+  document.addEventListener('selectstart', e=>{
+    if(e.target.tagName!=='INPUT' && e.target.tagName!=='TEXTAREA') e.preventDefault();
+  });
+  canvas.addEventListener('contextmenu', e=>{ e.preventDefault(); return false; });
+  canvas.addEventListener('wheel', e=>{
+    e.preventDefault();
+    zoom = Math.max(.28, Math.min(3.6, zoom * (e.deltaY > 0 ? .90 : 1.11)));
+    document.getElementById('starTip').classList.add('hidden');
+  }, {passive:false});
+  canvas.addEventListener('mousedown', e=>{
+    e.preventDefault();
+    if(e.button===2) return;
+    drag = { lx:e.clientX, ly:e.clientY, bx:e.clientX, by:e.clientY, button:e.button };
+    moved = false; canvas.classList.add('dragging');
+  });
+  window.addEventListener('mousemove', e=>{
+    if(drag){
+      e.preventDefault();
+      const dx = e.clientX-drag.lx, dy = e.clientY-drag.ly;
+      drag.lx = e.clientX; drag.ly = e.clientY;
+      if(Math.abs(e.clientX-drag.bx)+Math.abs(e.clientY-drag.by) > 4) moved = true;
+      if(drag.button === 1){
+        rotY += dx*0.0045;
+        rotX = Math.max(-1.35, Math.min(1.35, rotX + dy*0.0045));
+      }else{
+        panX += dx; panY += dy;
+      }
+      document.getElementById('starTip').classList.add('hidden');
+      checkDeep();
+    }else{
+      hoverStar(e.clientX, e.clientY);
+    }
+  });
+  window.addEventListener('mouseup', e=>{
+    if(drag) e.preventDefault();
+    if(drag && !moved && drag.button === 0){
+      const hit = hitUserStar(e.clientX, e.clientY);
+      if(hit) openStarCard(hit, e.clientX, e.clientY);
+      else hideStarCard();
+    }
+    drag = null; canvas.classList.remove('dragging');
+  });
+  window.addEventListener('blur', ()=>{ drag=null; canvas.classList.remove('dragging'); });
+  document.getElementById('deepSpace').onclick=()=>{
+    panX=homeView.panX; panY=homeView.panY;
+    rotX=homeView.rotX; rotY=homeView.rotY-autoRot; zoom=homeView.zoom;
+    checkDeep(); toast('已回到你的星域');
+  };
+  function hitUserStar(mx,my){
+    let best=null, bd=16;
+    for(const s of stars){
+      if(!s.user) continue;
+      const p = project(s); if(!p) continue;
+      const d = Math.hypot(p.x-mx, p.y-my);
+      if(d < bd){ bd=d; best=s; }
+    }
+    return best;
+  }
+  const tip = document.getElementById('starTip');
+  function hoverStar(mx,my){
+    if(!document.getElementById('starCard').classList.contains('hidden')) return;
+    const s = hitUserStar(mx,my);
+    if(s){
+      tip.innerHTML = `<div class="nm">${s.name}</div><div class="bio">${s.bio}</div>`;
+      tip.style.left = mx+'px'; tip.style.top = my+'px';
+      tip.classList.remove('hidden');
+    }else tip.classList.add('hidden');
+  }
+
+  /* ---------- 数据：好友 / 会话 ---------- */
+  let friends = [];
+  let chats = {}; // {name:[{from,text}]}
+  let unread = 0;
+  let loggedIn = false, currentUser = '';
+  try{
+    loggedIn = localStorage.getItem('sf_logged') === '1';
+    currentUser = localStorage.getItem('sf_user') || '';
+  }catch(e){}
+  try{
+    friends = JSON.parse(localStorage.getItem('sf_friends')||'[]');
+    chats = JSON.parse(localStorage.getItem('sf_chats')||'{}');
+  }catch(e){}
+  function save(){
+    try{
+      localStorage.setItem('sf_friends',JSON.stringify(friends));
+      localStorage.setItem('sf_chats',JSON.stringify(chats));
+    }catch(e){}
+  }
+  let registeredUsers = [];
+  let profiles = {}; // username -> {nickname, bio}
+  let myNickname = '', myBio = '';
+  async function loadState(){
+    const r=await api('/api/state?user='+encodeURIComponent(currentUser||''));
+    if(!r.ok) return;
+    registeredUsers = r.users || [];
+    profiles = r.profiles || {};
+    if(loggedIn) friends = r.friends || [];
+    chats = {};
+    (r.messages||[]).forEach(m=>{
+      const other = m.from===currentUser ? m.to : m.from;
+      if(!chats[other]) chats[other]=[];
+      chats[other].push({from: m.from===currentUser?'me':'them', text:m.text});
+    });
+    if(r.self){ myNickname=r.self.nickname; myBio=r.self.bio; }
+    // 自己的星星显示昵称
+    if(loggedIn && myNickname) visitor.name=myNickname;
+    // 同步设置面板资料输入
+    const ni=document.getElementById('profileNick'), bi=document.getElementById('profileBio');
+    if(ni && !ni.value) ni.value=myNickname||currentUser;
+    if(bi && !bi.value) bi.value=myBio||'';
+    save(); renderMsgList();
+  }
+
+  /* ---------- 星星卡片 ---------- */
+  const card = document.getElementById('starCard');
+  let cardStar = null;
+  function openStarCard(s,x,y){
+    cardStar = s;
+    const dispName = s.isMe && myNickname ? myNickname : s.name;
+    const dispBio = s.isMe && myBio ? myBio : s.bio;
+    document.getElementById('scName').textContent = dispName;
+    document.getElementById('scBio').textContent = dispBio;
+    document.getElementById('scAdd').textContent = friends.includes(s.name) ? '已加为好友' : '加为好友';
+    card.style.left = Math.min(x+12, W-260)+'px';
+    card.style.top = Math.max(12, Math.min(y-40, H-190))+'px';
+    card.classList.remove('hidden');
+    tip.classList.add('hidden');
+  }
+  function hideStarCard(){ card.classList.add('hidden'); cardStar=null; }
+  document.getElementById('scClose').onclick = hideStarCard;
+  document.getElementById('scAdd').onclick = async ()=>{
+    if(!cardStar) return;
+    if(!loggedIn){ toast('登录后才能加好友'); return; }
+    if(friends.includes(cardStar.name)){ toast('已经是好友了'); return; }
+    const r=await api('/api/friend',{method:'POST',body:JSON.stringify({user:currentUser,friend:cardStar.name})});
+    if(!r.ok){ toast(r.msg||'添加失败'); return; }
+    friends.push(cardStar.name); chats[cardStar.name] = [];
+    save(); renderMsgList();
+    document.getElementById('scAdd').textContent = '已加为好友';
+    toast('已添加 ' + cardStar.name + ' 为好友');
+    setTimeout(()=>hideStarCard(), 500);
+  };
+
+  /* ---------- 面板 ---------- */
+  function toast(msg){
+    const el = document.createElement('div'); el.className='toast'; el.textContent=msg;
+    document.body.appendChild(el); setTimeout(()=>el.remove(), 2200);
+  }
+  function closeAllModals(){ document.querySelectorAll('.modal').forEach(m=>m.classList.add('hidden')); }
+  function updateAuthUI(){
+    const l=document.getElementById('openLogin'), r=document.getElementById('openRegister');
+    l.textContent = loggedIn ? currentUser : '登录';
+    r.textContent = loggedIn ? '退出' : '注册';
+  }
+  function setLogged(v,u){
+    loggedIn=v; currentUser=u||'';
+    visitor.name = v && u ? u : ('访客 · ' + String(visits).padStart(3,'0'));
+    showMeMarker = !!v;
+    try{ localStorage.setItem('sf_logged',v?'1':'0'); localStorage.setItem('sf_user',currentUser); }catch(e){}
+    updateAuthUI();
+  }
+  updateAuthUI();
+  document.querySelectorAll('[data-close]').forEach(el=>el.onclick=closeAllModals);
+  document.getElementById('openLogin').onclick = ()=>{
+    if(loggedIn){ toast('当前已登录：'+currentUser); return; }
+    closeAllModals(); document.getElementById('loginModal').classList.remove('hidden');
+  };
+  document.getElementById('openRegister').onclick = ()=>{
+    if(loggedIn){ setLogged(false,''); toast('已退出登录'); return; }
+    closeAllModals(); document.getElementById('registerModal').classList.remove('hidden');
+  };
+  document.getElementById('toRegister').onclick = ()=>{ closeAllModals(); document.getElementById('registerModal').classList.remove('hidden'); };
+  document.getElementById('toLogin').onclick = ()=>{ closeAllModals(); document.getElementById('loginModal').classList.remove('hidden'); };
+  document.getElementById('toForgot').onclick = ()=>{ closeAllModals(); document.getElementById('forgotModal').classList.remove('hidden'); };
+  document.getElementById('loginSubmit').onclick = async ()=>{
+    const u=document.getElementById('loginUser').value.trim();
+    const p=document.getElementById('loginPwd').value.trim();
+    if(!u||!p){ toast('请填写账号和密码'); return; }
+    const r=await api('/api/login',{method:'POST',body:JSON.stringify({username:u,password:p})});
+    if(!r.ok){ toast(r.msg||'登录失败'); return; }
+    setLogged(true,u); captureHome(); closeAllModals(); toast('欢迎回来，'+u); await loadState();
+  };
+  // 注册用户名实时查重
+  const regUserInput=document.getElementById('regUser'), regUserTip=document.getElementById('regUserTip');
+  let nameAvailable=null;
+  regUserInput.addEventListener('input',async ()=>{
+    const u=regUserInput.value.trim();
+    nameAvailable=null;
+    if(!u){ regUserTip.textContent=''; regUserTip.style.color=''; return; }
+    regUserTip.textContent='检查中…'; regUserTip.style.color='var(--txt-dim)';
+    const r=await api('/api/checkname?username='+encodeURIComponent(u));
+    if(regUserInput.value.trim()!==u) return;
+    if(r.ok && r.exists){ nameAvailable=false; regUserTip.textContent='用户名已存在，请修改'; regUserTip.style.color='#e08a8a'; }
+    else { nameAvailable=true; regUserTip.textContent='用户名可用'; regUserTip.style.color='#9ec79e'; }
+  });
+  document.getElementById('regSubmit').onclick = async ()=>{
+    const u=document.getElementById('regUser').value.trim();
+    const p=document.getElementById('regPwd').value.trim();
+    if(!u||!p){ toast('请填写用户名和密码'); return; }
+    const chk=await api('/api/checkname?username='+encodeURIComponent(u));
+    if(chk.ok && chk.exists){ nameAvailable=false; regUserTip.textContent='用户名已存在，请修改'; regUserTip.style.color='#e08a8a'; toast('用户名已存在，请修改'); return; }
+    const r=await api('/api/register',{method:'POST',body:JSON.stringify({username:u,password:p,nickname:u,bio:''})});
+    if(!r.ok){ toast(r.msg||'注册失败'); return; }
+    setLogged(true,u); captureHome(); closeAllModals(); toast('注册成功，欢迎来到星域'); await loadState();
+  };
+  document.getElementById('forgotSubmit').onclick = ()=>{
+    const u=document.getElementById('forgotUser').value.trim();
+    const p=document.getElementById('forgotPwd').value.trim();
+    if(!u||!p){ toast('请填写账号和新密码'); return; }
+    closeAllModals(); toast('密码已重置（模拟）');
+  };
+
+  /* ---------- 消息面板 ---------- */
+  const msgPanel = document.getElementById('msgPanel');
+  const msgBtn = document.getElementById('msgBtn');
+  const msgList = document.getElementById('msgList');
+  const badge = document.getElementById('msgBadge');
+  let tab = 'chat';
+  msgBtn.onclick = ()=>{
+    if(!loggedIn){
+      toast('登录后查看留言');
+      closeAllModals(); document.getElementById('loginModal').classList.remove('hidden');
+      return;
+    }
+    msgPanel.classList.toggle('hidden');
+    msgBtn.classList.toggle('active', !msgPanel.classList.contains('hidden'));
+    if(!msgPanel.classList.contains('hidden')){ renderMsgList(); unread=0; updateBadge(); }
+  };
+  document.querySelectorAll('.msg-panel .tabs div').forEach(d=>d.onclick=()=>{
+    document.querySelectorAll('.msg-panel .tabs div').forEach(x=>x.classList.remove('active'));
+    d.classList.add('active'); tab=d.dataset.tab; renderMsgList();
+  });
+  function updateBadge(){
+    if(unread>0){ badge.textContent=unread; badge.classList.remove('hidden'); }
+    else badge.classList.add('hidden');
+  }
+  function renderMsgList(){
+    msgList.innerHTML='';
+    if(tab==='friend'){
+      if(!friends.length){ msgList.innerHTML='<div class="empty">还没有好友<br>点击星空中的星星认识他们</div>'; return; }
+      friends.forEach(n=>{
+        const d=document.createElement('div'); d.className='msg-item';
+        d.innerHTML=`<div><div class="who">${n}</div><div class="preview">点击给他留言</div></div><span class="dot"></span>`;
+        d.onclick=()=>openChat(n); msgList.appendChild(d);
+      });
+    }else{
+      const keys=Object.keys(chats).filter(k=>chats[k]&&chats[k].length);
+      if(!keys.length){ msgList.innerHTML='<div class="empty">暂无留言<br>添加好友后留下第一条消息</div>'; return; }
+      keys.forEach(n=>{
+        const arr=chats[n], last=arr[arr.length-1];
+        const d=document.createElement('div'); d.className='msg-item';
+        d.innerHTML=`<div><div class="who">${n}</div><div class="preview">${last.text}</div></div><span class="dot"></span>`;
+        d.onclick=()=>openChat(n); msgList.appendChild(d);
+      });
+    }
+  }
+
+  /* ---------- 聊天 ---------- */
+  const chatWin=document.getElementById('chatWin');
+  const chatBody=document.getElementById('chatBody');
+  const chatInput=document.getElementById('chatInput');
+  let current='';
+  function openChat(name){
+    current=name;
+    document.getElementById('chatName').textContent=name;
+    chatWin.classList.remove('hidden');
+    // 悬浮在夜空中，位置略随机
+    chatWin.style.left = Math.min(Math.max(40, W/2-340 + (Math.random()*120-60)), W-350)+'px';
+    chatWin.style.top = Math.max(30, H/2-220 + (Math.random()*100-50))+'px';
+    renderChat();
+  }
+  function renderChat(){
+    chatBody.innerHTML='';
+    (chats[current]||[]).forEach(m=>{
+      const d=document.createElement('div'); d.className='bubble '+(m.from==='me'?'me':'them'); d.textContent=m.text;
+      chatBody.appendChild(d);
+    });
+    chatBody.scrollTop=chatBody.scrollHeight;
+  }
+  document.getElementById('chatClose').onclick=()=>{ chatWin.classList.add('hidden'); current=''; };
+  async function send(){
+    if(!loggedIn){ toast('登录后才能留言'); return; }
+    const v=chatInput.value.trim(); if(!v||!current) return;
+    const r=await api('/api/message',{method:'POST',body:JSON.stringify({from:currentUser,to:current,text:v})});
+    if(!r.ok){ toast(r.msg||'发送失败'); return; }
+    if(!chats[current]) chats[current]=[];
+    chats[current].push({from:'me',text:v}); chatInput.value=''; save(); renderChat(); renderMsgList();
+    toast('留言已发送');
+  }
+  document.getElementById('chatSend').onclick=send;
+  chatInput.addEventListener('keydown',e=>{ if(e.key==='Enter') send(); });
+
+  /* ---------- 搜索 ---------- */
+  const search=document.getElementById('search'), sr=document.getElementById('searchResult');
+  search.addEventListener('input',()=>{
+    const q=search.value.trim().toLowerCase();
+    if(!q){ sr.classList.add('hidden'); return; }
+    // 优先按注册用户名匹配（真实可加好友）
+    const realHits=registeredUsers.filter(u=>u.toLowerCase().includes(q));
+    // 再补充星星的展示名（未注册的虚拟星星）
+    const starHits=names.filter(n=>n.toLowerCase().includes(q) && !realHits.some(u=>(profiles[u]&&profiles[u].nickname||u)===n));
+    if(!realHits.length && !starHits.length){
+      sr.innerHTML='<div class="empty">没有找到这位朋友</div>'; sr.classList.remove('hidden'); return;
+    }
+    sr.innerHTML='';
+    realHits.forEach(u=>{
+      const prof=profiles[u]||{nickname:u,bio:''};
+      const isF=friends.includes(u);
+      const d=document.createElement('div'); d.className='msg-item';
+      d.innerHTML=`<div><div class="who">${prof.nickname}</div><div class="preview">${prof.bio||('用户名 '+u)}</div></div><span class="add">${isF?'已添加':'加好友'}</span>`;
+      d.querySelector('.add').onclick=async (e)=>{
+        e.stopPropagation();
+        if(!loggedIn){ toast('登录后才能加好友'); return; }
+        if(isF){ toast('已经是好友了'); return; }
+        const r=await api('/api/friend',{method:'POST',body:JSON.stringify({user:currentUser,friend:u})});
+        if(!r.ok){ toast(r.msg||'添加失败'); return; }
+        friends.push(u); chats[u]=[]; save(); renderMsgList(); toast('已添加 '+prof.nickname+' 为好友');
+        e.target.textContent='已添加';
+      };
+      sr.appendChild(d);
+    });
+    starHits.forEach(n=>{
+      const isF=friends.includes(n);
+      const d=document.createElement('div'); d.className='msg-item';
+      d.innerHTML=`<div><div class="who">${n}</div><div class="preview">星空居民</div></div><span class="add">${isF?'已添加':'加好友'}</span>`;
+      d.querySelector('.add').onclick=async (e)=>{
+        e.stopPropagation();
+        if(!loggedIn){ toast('登录后才能加好友'); return; }
+        if(isF){ toast('已经是好友了'); return; }
+        const r=await api('/api/friend',{method:'POST',body:JSON.stringify({user:currentUser,friend:n})});
+        if(!r.ok){ toast(r.msg||'添加失败'); return; }
+        friends.push(n); chats[n]=[]; save(); renderMsgList(); toast('已添加 '+n+' 为好友');
+        e.target.textContent='已添加';
+      };
+      sr.appendChild(d);
+    });
+    sr.classList.remove('hidden');
+  });
+  document.addEventListener('click',e=>{
+    if(!sr.contains(e.target) && e.target!==search) sr.classList.add('hidden');
+    if(!card.contains(e.target) && e.target.tagName!=='CANVAS'){ /* 卡片由画布点击控制 */ }
+  });
+
+  /* ---------- 好友留言模拟：产生未读 ---------- */
+  setInterval(()=>{
+    if(!loggedIn || !friends.length) return;
+    if(Math.random()>.5) return;
+    const n=friends[Math.floor(Math.random()*friends.length)];
+    if(!chats[n]) chats[n]=[];
+    const msgs=['在吗？','刚路过，给你留个言。','今天过得怎么样？','这片星空真安静。','改天再聊。'];
+    const text=msgs[Math.floor(Math.random()*msgs.length)];
+    api('/api/message',{method:'POST',body:JSON.stringify({from:n,to:currentUser,text})});
+    chats[n].push({from:'them',text});
+    save(); renderMsgList();
+    if(chatWin.classList.contains('hidden') || current!==n){ unread++; updateBadge(); }
+    else renderChat();
+  }, 20000);
+
+  /* ---------- 星星设置面板 ---------- */
+  const settingsBtn=document.getElementById('settingsBtn');
+  const settingsPanel=document.getElementById('settingsPanel');
+  settingsBtn.onclick=()=>{
+    const willOpen=settingsPanel.classList.contains('hidden');
+    if(willOpen){
+      focusMe(true);
+      document.getElementById('profileNick').value=myNickname||currentUser||'';
+      document.getElementById('profileBio').value=myBio||'';
+    } else restoreView();
+    settingsPanel.classList.toggle('hidden');
+    settingsOpen=!settingsPanel.classList.contains('hidden');
+  };
+  document.getElementById('meBtn').onclick=()=>{ focusMe(false); toast('已回到自己的星域'); };
+  // 保存昵称与一句话简介
+  document.getElementById('profileSave').onclick=async ()=>{
+    if(!loggedIn){ toast('登录后才能保存资料'); return; }
+    const nick=document.getElementById('profileNick').value.trim();
+    const bio=document.getElementById('profileBio').value.trim();
+    if(!nick){ toast('昵称不能为空'); return; }
+    const r=await api('/api/profile',{method:'POST',body:JSON.stringify({user:currentUser,nickname:nick,bio})});
+    if(!r.ok){ toast(r.msg||'保存失败'); return; }
+    myNickname=nick; myBio=bio;
+    visitor.name=nick;
+    profiles[currentUser]={nickname:nick,bio};
+    // 同步卡片与提示
+    if(cardStar && cardStar.isMe){ document.getElementById('scName').textContent=nick; document.getElementById('scBio').textContent=bio; }
+    toast('资料已保存');
+  };
+  const shapeGrid=document.getElementById('shapeGrid');
+  const typeGrid=document.getElementById('typeGrid');
+  shapes.forEach(sh=>{
+    const b=document.createElement('button'); b.textContent=sh.name;
+    if(sh.id===myShape) b.classList.add('on');
+    b.onclick=()=>{
+      myShape=sh.id; saveMy();
+      Array.from(shapeGrid.children).forEach(x=>x.classList.remove('on')); b.classList.add('on');
+    };
+    shapeGrid.appendChild(b);
+  });
+  types.forEach(ty=>{
+    const b=document.createElement('button'); b.textContent=ty.name;
+    if(ty.id===myType) b.classList.add('on');
+    b.onclick=()=>{
+      myType=ty.id; saveMy();
+      Array.from(typeGrid.children).forEach(x=>x.classList.remove('on')); b.classList.add('on');
+    };
+    typeGrid.appendChild(b);
+  });
+  const picker=document.getElementById('colorPicker'), hexEl=document.getElementById('colorHex');
+  picker.value=myColor; hexEl.textContent=myColor.toUpperCase();
+  picker.oninput=e=>{ myColor=e.target.value; hexEl.textContent=myColor.toUpperCase(); saveMy(); };
+  const swatches=document.getElementById('swatches');
+  ['#f8e4bc','#a8cef0','#f6c6d4','#beaAec','#b2ceac','#ffe78c'].forEach(c=>{
+    const i=document.createElement('i'); i.style.background=c; i.title=c;
+    i.onclick=()=>{ myColor=c; picker.value=c; hexEl.textContent=c.toUpperCase(); saveMy(); };
+    swatches.appendChild(i);
+  });
+  const holo=document.getElementById('holoCanvas'), hctx=holo.getContext('2d');
+  function holoLoop(){
+    if(!settingsPanel.classList.contains('hidden')){
+      const w=holo.clientWidth||280, h=holo.clientHeight||140;
+      if(holo.width!==Math.round(w*DPR)){ holo.width=Math.round(w*DPR); holo.height=Math.round(h*DPR); }
+      hctx.setTransform(DPR,0,0,DPR,0,0);
+      hctx.clearRect(0,0,w,h);
+      const tt=performance.now()/1000;
+      drawShape(hctx,w/2,h/2-18,20,myColor,myShape,tt*.7,1);
+    }
+    requestAnimationFrame(holoLoop);
+  }
+  // 点击框体外部关闭所有浮层
+  document.addEventListener('mousedown', e=>{
+    if(e.target.tagName==='INPUT') return;
+    if(e.target.closest('#settingsBtn')||e.target.closest('#msgBtn')||e.target.closest('#meBtn')) return;
+    const ids=['loginModal','registerModal','forgotModal','starCard','msgPanel','chatWin','settingsPanel','searchResult'];
+    const boxes=ids.map(id=>document.getElementById(id)).filter(Boolean);
+    if(boxes.some(b=>!b.classList.contains('hidden') && b.contains(e.target))) return;
+    const settingsWasOpen=!document.getElementById('settingsPanel').classList.contains('hidden');
+    boxes.forEach(b=>b.classList.add('hidden'));
+    if(settingsWasOpen) restoreView();
+    settingsOpen=false;
+  });
+
+  holoLoop();
+
+  updateBadge();
+  checkDeep();
+  if(loggedIn && currentUser){ visitor.name=currentUser; showMeMarker=true; }
+  loadState(); // 未登录也加载用户列表，便于搜索加好友
+})();
+</script>
+</body>
+</html>
