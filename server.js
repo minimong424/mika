@@ -8,8 +8,19 @@ const DATA_DIR = process.env.DATA_DIR || __dirname;
 const DATA_FILE = path.join(DATA_DIR, 'data.json');
 try { if (DATA_DIR !== __dirname && !fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true }); } catch (e) {}
 
-let db = { users: {}, friends: {}, messages: [] };
-try { db = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8')); } catch (e) {}
+let db = { users: {}, friends: {}, requests: [], messages: [] };
+try {
+  db = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
+  db.requests = db.requests || [];
+  db.messages = db.messages || [];
+  for (const k of Object.keys(db.users || {})) {
+    if (!db.users[k].status) db.users[k].status = 'online';
+    if (db.users[k].autoReply === undefined) db.users[k].autoReply = false;
+  }
+  for (const k of Object.keys(db.friends || {})) {
+    if (!Array.isArray(db.friends[k])) db.friends[k] = [];
+  }
+} catch (e) {}
 
 function save() {
   try { fs.writeFileSync(DATA_FILE, JSON.stringify(db, null, 2)); } catch (e) {}
@@ -63,10 +74,22 @@ const server = http.createServer(async (req, res) => {
       if (!name || !pwd) return send(res, 400, { ok: false, msg: '账号密码不能为空' });
       if (db.users[name]) return send(res, 400, { ok: false, msg: '用户名已存在，请修改' });
       const salt = crypto.randomBytes(8).toString('hex');
-      db.users[name] = { salt, hash: hashPwd(pwd, salt), nickname, bio };
-      db.friends[name] = db.friends[name] || [];
+      db.users[name] = { salt, hash: hashPwd(pwd, salt), nickname, bio, status: 'online', autoReply: false };
+      db.friends[name] = [name]; // 自己一开始就在好友列表里
       save();
       return send(res, 200, { ok: true, username: name, nickname, bio });
+    }
+
+    // 登录
+    if (p === '/api/login' && req.method === 'POST') {
+      const b = await readBody(req);
+      const name = String(b.username || '').trim();
+      const pwd = String(b.password || '').trim();
+      const user = db.users[name];
+      if (!user || user.hash !== hashPwd(pwd, user.salt)) {
+        return send(res, 401, { ok: false, msg: '账号或密码错误' });
+      }
+      return send(res, 200, { ok: true, username: name });
     }
 
     // 保存个人资料（昵称 + 一句话简介）
@@ -84,57 +107,96 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, { ok: true, nickname, bio });
     }
 
-    // 登录
-    if (p === '/api/login' && req.method === 'POST') {
+    // 设置在线状态 / 自动回复
+    if (p === '/api/status' && req.method === 'POST') {
       const b = await readBody(req);
-      const name = String(b.username || '').trim();
-      const pwd = String(b.password || '').trim();
-      const user = db.users[name];
-      if (!user || user.hash !== hashPwd(pwd, user.salt)) {
-        return send(res, 401, { ok: false, msg: '账号或密码错误' });
-      }
-      return send(res, 200, { ok: true, username: name });
+      const name = String(b.user || '').trim();
+      const status = String(b.status || 'online').trim();
+      const autoReply = !!b.autoReply;
+      if (!db.users[name]) return send(res, 404, { ok: false, msg: '用户不存在' });
+      if (!['offline','online','busy','hidden'].includes(status)) return send(res, 400, { ok: false, msg: '状态无效' });
+      db.users[name].status = status;
+      db.users[name].autoReply = autoReply;
+      save();
+      return send(res, 200, { ok: true, status, autoReply });
     }
 
-    // 状态：已注册用户、好友、消息、用户资料
+    // 状态：用户列表、资料、好友、申请、消息
     if (p === '/api/state' && req.method === 'GET') {
       const name = String(u.searchParams.get('user') || '');
       const profiles = {};
+      const statuses = {};
       for (const k of Object.keys(db.users)) {
         profiles[k] = { nickname: db.users[k].nickname || k, bio: db.users[k].bio || '' };
+        statuses[k] = { status: db.users[k].status || 'online', autoReply: !!db.users[k].autoReply };
       }
+      const self = name && db.users[name]
+        ? { nickname: db.users[name].nickname || name, bio: db.users[name].bio || '', status: db.users[name].status || 'online', autoReply: !!db.users[name].autoReply }
+        : null;
       return send(res, 200, {
         ok: true,
         users: Object.keys(db.users),
         profiles,
-        self: name ? (db.users[name] ? { nickname: db.users[name].nickname || name, bio: db.users[name].bio || '' } : null) : null,
+        statuses,
+        self,
         friends: name ? (db.friends[name] || []) : [],
+        requests: name ? db.requests.filter(r => r.to === name) : [],
         messages: db.messages.filter(m => !name || m.from === name || m.to === name)
       });
     }
 
-    // 加好友（双向）
-    if (p === '/api/friend' && req.method === 'POST') {
+    // 发起好友申请
+    if (p === '/api/friend/request' && req.method === 'POST') {
       const b = await readBody(req);
-      const name = String(b.user || '').trim();
-      const friend = String(b.friend || '').trim();
-      if (!name || !friend) return send(res, 400, { ok: false, msg: '参数错误' });
-      db.friends[name] = db.friends[name] || [];
-      db.friends[friend] = db.friends[friend] || [];
-      if (!db.friends[name].includes(friend)) db.friends[name].push(friend);
-      if (!db.friends[friend].includes(name)) db.friends[friend].push(name);
+      const from = String(b.user || '').trim();
+      const to = String(b.friend || '').trim();
+      if (!from || !to) return send(res, 400, { ok: false, msg: '参数错误' });
+      if (from === to) return send(res, 400, { ok: false, msg: '不能添加自己为好友' });
+      if (!db.users[from] || !db.users[to]) return send(res, 404, { ok: false, msg: '用户不存在' });
+      if ((db.friends[from] || []).includes(to)) return send(res, 400, { ok: false, msg: '已经是好友了' });
+      if (db.requests.some(r => r.from === from && r.to === to && r.status === 'pending')) {
+        return send(res, 400, { ok: false, msg: '申请已发送，请等待对方通过' });
+      }
+      db.requests.push({ from, to, time: Date.now(), status: 'pending' });
       save();
       return send(res, 200, { ok: true });
     }
 
-    // 留言
+    // 处理好友申请：通过 / 拒绝
+    if (p === '/api/friend/handle' && req.method === 'POST') {
+      const b = await readBody(req);
+      const me = String(b.user || '').trim();
+      const from = String(b.from || '').trim();
+      const accept = !!b.accept;
+      const idx = db.requests.findIndex(r => r.from === from && r.to === me && r.status === 'pending');
+      if (idx < 0) return send(res, 404, { ok: false, msg: '申请不存在或已处理' });
+      db.requests[idx].status = accept ? 'accepted' : 'rejected';
+      if (accept) {
+        db.friends[me] = db.friends[me] || [];
+        db.friends[from] = db.friends[from] || [];
+        if (!db.friends[me].includes(from)) db.friends[me].push(from);
+        if (!db.friends[from].includes(me)) db.friends[from].push(me);
+      }
+      save();
+      return send(res, 200, { ok: true, accepted: accept });
+    }
+
+    // 留言（仅好友之间，不能给自己发）
     if (p === '/api/message' && req.method === 'POST') {
       const b = await readBody(req);
       const from = String(b.from || '').trim();
       const to = String(b.to || '').trim();
       const text = String(b.text || '').slice(0, 500);
       if (!from || !to || !text) return send(res, 400, { ok: false, msg: '参数错误' });
+      if (from === to) return send(res, 400, { ok: false, msg: '不能给自己发消息' });
+      if (!(db.friends[from] || []).includes(to) || !(db.friends[to] || []).includes(from)) {
+        return send(res, 403, { ok: false, msg: '你们还不是好友，请等待对方通过好友申请' });
+      }
       db.messages.push({ from, to, text, time: Date.now() });
+      // 对方开启自动回复时，回一条固定消息（由用户主动设置，非系统自动对话）
+      if (db.users[to] && db.users[to].autoReply) {
+        db.messages.push({ from: to, to: from, text: '我暂时无法回复，请稍后再联系。', time: Date.now() + 1 });
+      }
       save();
       return send(res, 200, { ok: true });
     }

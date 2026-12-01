@@ -176,6 +176,32 @@
     border-radius:var(--radius);color:var(--txt);font-size:13px;cursor:pointer;
   }
   .chat-win .foot button:hover{background:rgba(190,196,206,.18)}
+  .chat-set-btn{min-width:34px !important;padding:0 !important;font-size:14px !important}
+  .chat-settings{
+    border-top:1px solid var(--line);padding:12px;display:flex;flex-direction:column;gap:12px;
+    background:rgba(10,12,15,.20);
+  }
+  .chat-settings .grp{display:flex;flex-direction:column;gap:7px}
+  .chat-settings .grp>label{font-size:12px;color:var(--txt-dim)}
+  .chat-settings .type-grid button{font-size:12px;display:flex;align-items:center;justify-content:center;gap:5px}
+  .chat-settings .tip{font-size:11px;color:var(--txt-dim);line-height:1.5}
+  .dot{display:inline-block;width:8px;height:8px;border-radius:50%;flex:none}
+  .dot-offline{background:#888}
+  .dot-online{background:#4caf50}
+  .dot-busy{background:#e8c84a}
+  .dot-hidden{background:#fff}
+  .msg-panel .tabs .badge{
+    display:inline-block;margin-left:3px;min-width:14px;height:14px;line-height:14px;
+    text-align:center;border-radius:7px;background:#d9534f;color:#fff;font-size:9px;
+  }
+  .req-actions{display:flex;gap:6px}
+  .req-actions button{
+    font-size:11px;padding:3px 9px;border:1px solid var(--line);border-radius:3px;
+    background:rgba(10,12,15,.25);color:var(--txt-dim);cursor:pointer;
+  }
+  .req-actions button:hover{color:var(--txt)}
+  .req-actions .pass{border-color:rgba(120,190,130,.5)}
+  .req-actions .reject{border-color:rgba(200,120,120,.5)}
 
   /* 搜索结果 */
   .search-result{
@@ -317,7 +343,7 @@
   <div class="name" id="scName"></div>
   <div class="bio" id="scBio"></div>
   <div class="row">
-    <button class="primary-btn" id="scAdd">加为好友</button>
+    <button class="primary-btn" id="scAdd">申请添加</button>
     <button class="primary-btn" id="scClose">关闭</button>
   </div>
 </div>
@@ -374,6 +400,7 @@
   <div class="tabs">
     <div class="active" data-tab="chat">留言</div>
     <div data-tab="friend">好友</div>
+    <div data-tab="request">申请<span class="badge hidden" id="reqBadge">0</span></div>
   </div>
   <div class="list" id="msgList"></div>
 </div>
@@ -382,7 +409,17 @@
 <div class="panel chat-win hidden" id="chatWin">
   <div class="hd"><span class="nm" id="chatName"></span><span class="x" id="chatClose">✕</span></div>
   <div class="body" id="chatBody"></div>
-  <div class="foot"><input id="chatInput" placeholder="留个言…"><button id="chatSend">留言</button></div>
+  <div class="foot"><input id="chatInput" placeholder="留个言…"><button id="chatSend">留言</button><button class="chat-set-btn" id="chatSetBtn" title="会话设置">⚙</button></div>
+  <div class="chat-settings hidden" id="chatSettings">
+    <div class="grp"><label>自动回复</label><div class="type-grid"><button id="autoReplyOn">开启</button><button id="autoReplyOff" class="on">关闭</button></div></div>
+    <div class="grp"><label>在线状态</label><div class="type-grid" id="statusGrid">
+      <button data-status="offline"><span class="dot dot-offline"></span>离线</button>
+      <button data-status="online" class="on"><span class="dot dot-online"></span>在线</button>
+      <button data-status="busy"><span class="dot dot-busy"></span>忙碌</button>
+      <button data-status="hidden"><span class="dot dot-hidden"></span>隐藏</button>
+    </div></div>
+    <div class="tip">白点（隐藏）对好友不显示在线状态。</div>
+  </div>
 </div>
 
 <script>
@@ -928,12 +965,16 @@
   }
   let registeredUsers = [];
   let profiles = {}; // username -> {nickname, bio}
-  let myNickname = '', myBio = '';
+  let statuses = {}; // username -> {status, autoReply}
+  let requests = []; // 发给我的好友申请
+  let myNickname = '', myBio = '', myStatus = 'online', myAutoReply = false;
   async function loadState(){
     const r=await api('/api/state?user='+encodeURIComponent(currentUser||''));
     if(!r.ok) return;
     registeredUsers = r.users || [];
     profiles = r.profiles || {};
+    statuses = r.statuses || {};
+    requests = r.requests || [];
     if(loggedIn) friends = r.friends || [];
     chats = {};
     (r.messages||[]).forEach(m=>{
@@ -941,13 +982,16 @@
       if(!chats[other]) chats[other]=[];
       chats[other].push({from: m.from===currentUser?'me':'them', text:m.text});
     });
-    if(r.self){ myNickname=r.self.nickname; myBio=r.self.bio; }
+    if(r.self){ myNickname=r.self.nickname; myBio=r.self.bio; myStatus=r.self.status||'online'; myAutoReply=!!r.self.autoReply; }
     // 自己的星星显示昵称
     if(loggedIn && myNickname) visitor.name=myNickname;
     // 同步设置面板资料输入
     const ni=document.getElementById('profileNick'), bi=document.getElementById('profileBio');
     if(ni && !ni.value) ni.value=myNickname||currentUser;
     if(bi && !bi.value) bi.value=myBio||'';
+    // 同步会话设置 UI
+    updateChatSettingsUI();
+    updateReqBadge();
     save(); renderMsgList();
   }
 
@@ -960,7 +1004,7 @@
     const dispBio = s.isMe && myBio ? myBio : s.bio;
     document.getElementById('scName').textContent = dispName;
     document.getElementById('scBio').textContent = dispBio;
-    document.getElementById('scAdd').textContent = friends.includes(s.name) ? '已加为好友' : '加为好友';
+    document.getElementById('scAdd').textContent = friends.includes(s.name) ? '已加为好友' : '申请添加';
     card.style.left = Math.min(x+12, W-260)+'px';
     card.style.top = Math.max(12, Math.min(y-40, H-190))+'px';
     card.classList.remove('hidden');
@@ -971,14 +1015,13 @@
   document.getElementById('scAdd').onclick = async ()=>{
     if(!cardStar) return;
     if(!loggedIn){ toast('登录后才能加好友'); return; }
+    if(cardStar.name===visitor.name){ toast('不能添加自己为好友'); return; }
     if(friends.includes(cardStar.name)){ toast('已经是好友了'); return; }
-    const r=await api('/api/friend',{method:'POST',body:JSON.stringify({user:currentUser,friend:cardStar.name})});
-    if(!r.ok){ toast(r.msg||'添加失败'); return; }
-    friends.push(cardStar.name); chats[cardStar.name] = [];
-    save(); renderMsgList();
-    document.getElementById('scAdd').textContent = '已加为好友';
-    toast('已添加 ' + cardStar.name + ' 为好友');
-    setTimeout(()=>hideStarCard(), 500);
+    const r=await api('/api/friend/request',{method:'POST',body:JSON.stringify({user:currentUser,friend:cardStar.name})});
+    if(!r.ok){ toast(r.msg||'发送失败'); return; }
+    document.getElementById('scAdd').textContent = '已发送申请';
+    toast('已发送好友申请给 ' + cardStar.name);
+    setTimeout(()=>hideStarCard(), 600);
   };
 
   /* ---------- 面板 ---------- */
@@ -1074,14 +1117,51 @@
     if(unread>0){ badge.textContent=unread; badge.classList.remove('hidden'); }
     else badge.classList.add('hidden');
   }
+  function updateReqBadge(){
+    const rb=document.getElementById('reqBadge');
+    if(requests.length>0){ rb.textContent=requests.length; rb.classList.remove('hidden'); }
+    else rb.classList.add('hidden');
+  }
+  function statusDotHtml(username){
+    const st=(statuses[username]&&statuses[username].status)||'online';
+    const cls=st==='offline'?'dot-offline':st==='busy'?'dot-busy':st==='hidden'?'dot-hidden':'dot-online';
+    const title=st==='offline'?'离线':st==='busy'?'忙碌':st==='hidden'?'隐藏状态':'在线';
+    return `<span class="dot ${cls}" title="${title}"></span>`;
+  }
+  function displayName(username){ return (profiles[username]&&profiles[username].nickname)||username; }
   function renderMsgList(){
     msgList.innerHTML='';
-    if(tab==='friend'){
+    if(tab==='request'){
+      if(!requests.length){ msgList.innerHTML='<div class="empty">暂无好友申请<br>有人申请添加你时会显示在这里</div>'; return; }
+      requests.forEach(r=>{
+        const d=document.createElement('div'); d.className='msg-item';
+        d.style.flexDirection='column'; d.style.alignItems='stretch';
+        d.innerHTML=`<div class="who">${displayName(r.from)} 想加你为好友</div>
+          <div class="preview">${(profiles[r.from]&&profiles[r.from].bio)||''}</div>
+          <div class="req-actions" style="margin-top:8px">
+            <button class="pass">通过</button><button class="reject">拒绝</button>
+          </div>`;
+        d.querySelector('.pass').onclick=async ()=>{
+          const res=await api('/api/friend/handle',{method:'POST',body:JSON.stringify({user:currentUser,from:r.from,accept:true})});
+          if(!res.ok){ toast(res.msg||'处理失败'); return; }
+          toast('已通过 '+displayName(r.from)+' 的好友申请'); await loadState();
+        };
+        d.querySelector('.reject').onclick=async ()=>{
+          const res=await api('/api/friend/handle',{method:'POST',body:JSON.stringify({user:currentUser,from:r.from,accept:false})});
+          if(!res.ok){ toast(res.msg||'处理失败'); return; }
+          toast('已拒绝'); await loadState();
+        };
+        msgList.appendChild(d);
+      });
+    }else if(tab==='friend'){
       if(!friends.length){ msgList.innerHTML='<div class="empty">还没有好友<br>点击星空中的星星认识他们</div>'; return; }
       friends.forEach(n=>{
         const d=document.createElement('div'); d.className='msg-item';
-        d.innerHTML=`<div><div class="who">${n}</div><div class="preview">点击给他留言</div></div><span class="dot"></span>`;
-        d.onclick=()=>openChat(n); msgList.appendChild(d);
+        const isSelf=n===currentUser;
+        d.innerHTML=`<div><div class="who">${displayName(n)}${isSelf?'（我）':''}</div><div class="preview">${isSelf?'这是你自己':statusDotHtml(n)+' 点击给他留言'}</div></div>${statusDotHtml(n)}`;
+        if(!isSelf) d.onclick=()=>openChat(n);
+        else d.onclick=()=>toast('这是你自己');
+        msgList.appendChild(d);
       });
     }else{
       const keys=Object.keys(chats).filter(k=>chats[k]&&chats[k].length);
@@ -1089,7 +1169,7 @@
       keys.forEach(n=>{
         const arr=chats[n], last=arr[arr.length-1];
         const d=document.createElement('div'); d.className='msg-item';
-        d.innerHTML=`<div><div class="who">${n}</div><div class="preview">${last.text}</div></div><span class="dot"></span>`;
+        d.innerHTML=`<div><div class="who">${displayName(n)}</div><div class="preview">${last.text}</div></div>${statusDotHtml(n)}`;
         d.onclick=()=>openChat(n); msgList.appendChild(d);
       });
     }
@@ -1120,15 +1200,50 @@
   document.getElementById('chatClose').onclick=()=>{ chatWin.classList.add('hidden'); current=''; };
   async function send(){
     if(!loggedIn){ toast('登录后才能留言'); return; }
+    if(current===currentUser){ toast('不能给自己发消息'); return; }
     const v=chatInput.value.trim(); if(!v||!current) return;
     const r=await api('/api/message',{method:'POST',body:JSON.stringify({from:currentUser,to:current,text:v})});
     if(!r.ok){ toast(r.msg||'发送失败'); return; }
     if(!chats[current]) chats[current]=[];
     chats[current].push({from:'me',text:v}); chatInput.value=''; save(); renderChat(); renderMsgList();
     toast('留言已发送');
+    // 对方若开启自动回复，稍后刷新以显示回复
+    if(statuses[current] && statuses[current].autoReply) setTimeout(()=>loadState().then(renderChat), 800);
   }
   document.getElementById('chatSend').onclick=send;
   chatInput.addEventListener('keydown',e=>{ if(e.key==='Enter') send(); });
+
+  // 会话设置：自动回复 + 在线状态
+  const chatSettings=document.getElementById('chatSettings');
+  document.getElementById('chatSetBtn').onclick=()=>chatSettings.classList.toggle('hidden');
+  function updateChatSettingsUI(){
+    document.getElementById('autoReplyOn').classList.toggle('on', !!myAutoReply);
+    document.getElementById('autoReplyOff').classList.toggle('on', !myAutoReply);
+    document.querySelectorAll('#statusGrid button').forEach(b=>{
+      b.classList.toggle('on', b.dataset.status===myStatus);
+    });
+  }
+  async function saveStatus(){
+    const r=await api('/api/status',{method:'POST',body:JSON.stringify({user:currentUser,status:myStatus,autoReply:myAutoReply})});
+    if(!r.ok){ toast(r.msg||'设置失败'); return false; }
+    return true;
+  }
+  document.getElementById('autoReplyOn').onclick=async ()=>{
+    if(!loggedIn){ toast('登录后才能设置'); return; }
+    myAutoReply=true; updateChatSettingsUI(); await saveStatus(); toast('自动回复已开启');
+  };
+  document.getElementById('autoReplyOff').onclick=async ()=>{
+    if(!loggedIn){ toast('登录后才能设置'); return; }
+    myAutoReply=false; updateChatSettingsUI(); await saveStatus(); toast('自动回复已关闭');
+  };
+  document.querySelectorAll('#statusGrid button').forEach(b=>{
+    b.onclick=async ()=>{
+      if(!loggedIn){ toast('登录后才能设置'); return; }
+      myStatus=b.dataset.status; updateChatSettingsUI(); await saveStatus();
+      const label={offline:'离线',online:'在线',busy:'忙碌',hidden:'隐藏在线状态'}[myStatus];
+      toast('状态已设为'+label);
+    };
+  });
 
   /* ---------- 搜索 ---------- */
   const search=document.getElementById('search'), sr=document.getElementById('searchResult');
@@ -1147,30 +1262,32 @@
       const prof=profiles[u]||{nickname:u,bio:''};
       const isF=friends.includes(u);
       const d=document.createElement('div'); d.className='msg-item';
-      d.innerHTML=`<div><div class="who">${prof.nickname}</div><div class="preview">${prof.bio||('用户名 '+u)}</div></div><span class="add">${isF?'已添加':'加好友'}</span>`;
+      d.innerHTML=`<div><div class="who">${prof.nickname}</div><div class="preview">${prof.bio||('用户名 '+u)}</div></div><span class="add">${isF?'已添加':'申请添加'}</span>`;
       d.querySelector('.add').onclick=async (e)=>{
         e.stopPropagation();
         if(!loggedIn){ toast('登录后才能加好友'); return; }
+        if(u===currentUser){ toast('不能添加自己为好友'); return; }
         if(isF){ toast('已经是好友了'); return; }
-        const r=await api('/api/friend',{method:'POST',body:JSON.stringify({user:currentUser,friend:u})});
-        if(!r.ok){ toast(r.msg||'添加失败'); return; }
-        friends.push(u); chats[u]=[]; save(); renderMsgList(); toast('已添加 '+prof.nickname+' 为好友');
-        e.target.textContent='已添加';
+        const r=await api('/api/friend/request',{method:'POST',body:JSON.stringify({user:currentUser,friend:u})});
+        if(!r.ok){ toast(r.msg||'发送失败'); return; }
+        toast('已发送好友申请给 '+prof.nickname);
+        e.target.textContent='已申请';
       };
       sr.appendChild(d);
     });
     starHits.forEach(n=>{
       const isF=friends.includes(n);
       const d=document.createElement('div'); d.className='msg-item';
-      d.innerHTML=`<div><div class="who">${n}</div><div class="preview">星空居民</div></div><span class="add">${isF?'已添加':'加好友'}</span>`;
+      d.innerHTML=`<div><div class="who">${n}</div><div class="preview">星空居民</div></div><span class="add">${isF?'已添加':'申请添加'}</span>`;
       d.querySelector('.add').onclick=async (e)=>{
         e.stopPropagation();
         if(!loggedIn){ toast('登录后才能加好友'); return; }
+        if(n===currentUser || n===visitor.name){ toast('不能添加自己为好友'); return; }
         if(isF){ toast('已经是好友了'); return; }
-        const r=await api('/api/friend',{method:'POST',body:JSON.stringify({user:currentUser,friend:n})});
-        if(!r.ok){ toast(r.msg||'添加失败'); return; }
-        friends.push(n); chats[n]=[]; save(); renderMsgList(); toast('已添加 '+n+' 为好友');
-        e.target.textContent='已添加';
+        const r=await api('/api/friend/request',{method:'POST',body:JSON.stringify({user:currentUser,friend:n})});
+        if(!r.ok){ toast(r.msg||'发送失败'); return; }
+        toast('已发送好友申请给 '+n);
+        e.target.textContent='已申请';
       };
       sr.appendChild(d);
     });
@@ -1180,21 +1297,6 @@
     if(!sr.contains(e.target) && e.target!==search) sr.classList.add('hidden');
     if(!card.contains(e.target) && e.target.tagName!=='CANVAS'){ /* 卡片由画布点击控制 */ }
   });
-
-  /* ---------- 好友留言模拟：产生未读 ---------- */
-  setInterval(()=>{
-    if(!loggedIn || !friends.length) return;
-    if(Math.random()>.5) return;
-    const n=friends[Math.floor(Math.random()*friends.length)];
-    if(!chats[n]) chats[n]=[];
-    const msgs=['在吗？','刚路过，给你留个言。','今天过得怎么样？','这片星空真安静。','改天再聊。'];
-    const text=msgs[Math.floor(Math.random()*msgs.length)];
-    api('/api/message',{method:'POST',body:JSON.stringify({from:n,to:currentUser,text})});
-    chats[n].push({from:'them',text});
-    save(); renderMsgList();
-    if(chatWin.classList.contains('hidden') || current!==n){ unread++; updateBadge(); }
-    else renderChat();
-  }, 20000);
 
   /* ---------- 星星设置面板 ---------- */
   const settingsBtn=document.getElementById('settingsBtn');
