@@ -202,6 +202,13 @@
   .req-actions button:hover{color:var(--txt)}
   .req-actions .pass{border-color:rgba(120,190,130,.5)}
   .req-actions .reject{border-color:rgba(200,120,120,.5)}
+  .confirm-box{
+    position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:60;
+    width:220px;padding:20px;display:flex;flex-direction:column;gap:16px;text-align:center;
+  }
+  .confirm-box .msg{font-size:14px;color:var(--txt)}
+  .confirm-box .row{display:flex;gap:8px}
+  .confirm-box .row button{flex:1}
 
   /* 搜索结果 */
   .search-result{
@@ -403,6 +410,12 @@
     <div data-tab="request">申请<span class="badge hidden" id="reqBadge">0</span></div>
   </div>
   <div class="list" id="msgList"></div>
+</div>
+
+<!-- 删除好友确认 -->
+<div class="panel confirm-box hidden" id="confirmBox">
+  <div class="msg">想好了吗？</div>
+  <div class="row"><button class="primary-btn" id="confirmYes">好了</button><button class="primary-btn" id="confirmNo">没有</button></div>
 </div>
 
 <!-- 聊天窗 -->
@@ -992,8 +1005,45 @@
     // 同步会话设置 UI
     updateChatSettingsUI();
     updateReqBadge();
+    lastMsgCount=(r.messages||[]).length;
     save(); renderMsgList();
   }
+
+  // 轻量轮询：只同步数据，不打断聊天输入/视角，实时显示新消息与申请
+  let lastSig='', lastMsgCount=0;
+  async function pollState(){
+    if(!loggedIn) return;
+    const r=await api('/api/state?user='+encodeURIComponent(currentUser));
+    if(!r.ok) return;
+    registeredUsers=r.users||[]; profiles=r.profiles||{}; statuses=r.statuses||{};
+    requests=r.requests||[];
+    if(loggedIn) friends=r.friends||[];
+    const msgs=r.messages||[];
+    const chatsNew={};
+    msgs.forEach(m=>{
+      const other=m.from===currentUser?m.to:m.from;
+      if(!chatsNew[other]) chatsNew[other]=[];
+      chatsNew[other].push({from:m.from===currentUser?'me':'them',text:m.text});
+    });
+    const sig=JSON.stringify({f:friends,r:requests,c:Object.keys(chatsNew).map(k=>k+':'+chatsNew[k].length)});
+    if(sig!==lastSig){
+      lastSig=sig;
+      // 新消息（对方发的）且不在当前会话 → 未读+1
+      if(msgs.length>lastMsgCount){
+        const recent=msgs.slice(lastMsgCount);
+        recent.forEach(m=>{
+          if(m.from!==currentUser && (chatWin.classList.contains('hidden') || current!==m.from)){
+            unread++; updateBadge();
+          }
+        });
+      }
+      lastMsgCount=msgs.length;
+      chats=chatsNew;
+      save(); renderMsgList(); updateReqBadge();
+      if(!chatWin.classList.contains('hidden') && current) renderChat();
+    }
+  }
+  setInterval(pollState, 2500);
 
   /* ---------- 星星卡片 ---------- */
   const card = document.getElementById('starCard');
@@ -1158,9 +1208,11 @@
       friends.forEach(n=>{
         const d=document.createElement('div'); d.className='msg-item';
         const isSelf=n===currentUser;
-        d.innerHTML=`<div><div class="who">${displayName(n)}${isSelf?'（我）':''}</div><div class="preview">${isSelf?'这是你自己':statusDotHtml(n)+' 点击给他留言'}</div></div>${statusDotHtml(n)}`;
-        if(!isSelf) d.onclick=()=>openChat(n);
-        else d.onclick=()=>toast('这是你自己');
+        d.innerHTML=`<div><div class="who">${displayName(n)}${isSelf?'（我）':''}</div><div class="preview">${isSelf?'这是你自己':statusDotHtml(n)+' 点击留言 · 右键删除'}</div></div>${statusDotHtml(n)}`;
+        if(!isSelf){
+          d.onclick=()=>openChat(n);
+          d.addEventListener('contextmenu',e=>{ e.preventDefault(); e.stopPropagation(); askRemoveFriend(n,e.clientX,e.clientY); });
+        } else d.onclick=()=>toast('这是你自己');
         msgList.appendChild(d);
       });
     }else{
@@ -1174,6 +1226,28 @@
       });
     }
   }
+
+  /* ---------- 删除好友确认 ---------- */
+  let pendingRemove=null;
+  const confirmBox=document.getElementById('confirmBox');
+  function askRemoveFriend(name,x,y){
+    pendingRemove=name;
+    confirmBox.style.left=Math.min(x, W-240)+'px';
+    confirmBox.style.top=Math.max(20, Math.min(y-40, H-160))+'px';
+    confirmBox.classList.remove('hidden');
+  }
+  document.getElementById('confirmNo').onclick=()=>{ pendingRemove=null; confirmBox.classList.add('hidden'); };
+  document.getElementById('confirmYes').onclick=async ()=>{
+    if(!pendingRemove) return;
+    const name=pendingRemove;
+    const r=await api('/api/friend/remove',{method:'POST',body:JSON.stringify({user:currentUser,friend:name})});
+    if(!r.ok){ toast(r.msg||'删除失败'); return; }
+    pendingRemove=null; confirmBox.classList.add('hidden');
+    friends=friends.filter(x=>x!==name);
+    if(chats[name]) delete chats[name];
+    if(current===name){ chatWin.classList.add('hidden'); current=''; }
+    save(); renderMsgList(); toast('已删除好友 '+displayName(name));
+  };
 
   /* ---------- 聊天 ---------- */
   const chatWin=document.getElementById('chatWin');
@@ -1372,7 +1446,7 @@
   document.addEventListener('mousedown', e=>{
     if(e.target.tagName==='INPUT') return;
     if(e.target.closest('#settingsBtn')||e.target.closest('#msgBtn')||e.target.closest('#meBtn')) return;
-    const ids=['loginModal','registerModal','forgotModal','starCard','msgPanel','chatWin','settingsPanel','searchResult'];
+    const ids=['loginModal','registerModal','forgotModal','starCard','msgPanel','chatWin','settingsPanel','searchResult','confirmBox'];
     const boxes=ids.map(id=>document.getElementById(id)).filter(Boolean);
     if(boxes.some(b=>!b.classList.contains('hidden') && b.contains(e.target))) return;
     const settingsWasOpen=!document.getElementById('settingsPanel').classList.contains('hidden');

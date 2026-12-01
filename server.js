@@ -140,7 +140,7 @@ const server = http.createServer(async (req, res) => {
         statuses,
         self,
         friends: name ? (db.friends[name] || []) : [],
-        requests: name ? db.requests.filter(r => r.to === name) : [],
+        requests: name ? db.requests.filter(r => r.to === name && r.status === 'pending') : [],
         messages: db.messages.filter(m => !name || m.from === name || m.to === name)
       });
     }
@@ -179,6 +179,19 @@ const server = http.createServer(async (req, res) => {
       }
       save();
       return send(res, 200, { ok: true, accepted: accept });
+    }
+
+    // 删除好友（双向解除）
+    if (p === '/api/friend/remove' && req.method === 'POST') {
+      const b = await readBody(req);
+      const me = String(b.user || '').trim();
+      const f = String(b.friend || '').trim();
+      if (!me || !f) return send(res, 400, { ok: false, msg: '参数错误' });
+      if (me === f) return send(res, 400, { ok: false, msg: '不能删除自己' });
+      db.friends[me] = (db.friends[me] || []).filter(x => x !== f);
+      db.friends[f] = (db.friends[f] || []).filter(x => x !== me);
+      save();
+      return send(res, 200, { ok: true });
     }
 
     // 留言（仅好友之间，不能给自己发）
