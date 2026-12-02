@@ -1328,7 +1328,26 @@
     closeAllModals(); document.getElementById('loginModal').classList.remove('hidden');
   };
   document.getElementById('openRegister').onclick = ()=>{
-    if(loggedIn){ setLogged(false,''); toast('已退出登录'); return; }
+    if(loggedIn){
+      setLogged(false,'');
+      // 退出登录：关闭所有对话框与缩小的星球
+      if(typeof chatWin!=='undefined'){
+        chatWin.classList.add('hidden');
+        chatWin.style.left=''; chatWin.style.top='';
+        chatWin.style.opacity='1'; chatWin.style.pointerEvents='auto';
+        document.getElementById('chatSettings').classList.add('hidden');
+        current='';
+      }
+      if(typeof miniMenu!=='undefined') miniMenu.classList.add('hidden');
+      if(typeof miniDock!=='undefined'){
+        miniStars=[]; saveMiniStars(); miniDock.innerHTML=''; miniDock.classList.add('hidden');
+      }
+      if(typeof card!=='undefined') hideStarCard();
+      document.getElementById('msgPanel').classList.add('hidden');
+      document.getElementById('msgBtn').classList.remove('active');
+      toast('已退出登录');
+      return;
+    }
     closeAllModals(); document.getElementById('registerModal').classList.remove('hidden');
   };
   document.getElementById('toRegister').onclick = ()=>{ closeAllModals(); document.getElementById('registerModal').classList.remove('hidden'); };
