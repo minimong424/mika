@@ -18,5 +18,5 @@ mkdir -p /opt/mika
 cd /opt/mika
 docker compose up -d --build
 
-echo "==> 完成。访问 http://<服务器公网IP>:3000/mika"
+echo "==> 完成。访问 http://<服务器公网IP>:443/mika"
 docker compose ps

@@ -23,7 +23,7 @@
 node server.js
 ```
 
-打开 <http://localhost:3000/mika>
+打开 <http://localhost:443/mika>
 
 后端数据存于 `data.json`（自动生成，已加入 .gitignore）。
 
@@ -31,7 +31,7 @@ node server.js
 
 ```bash
 docker build -t mika .
-docker run -d -p 3000:3000 mika
+docker run -d -p 443:443 mika
 ```
 
 镜像基于 `node:22-alpine`，无需额外依赖。

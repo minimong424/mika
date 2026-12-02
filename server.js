@@ -3,7 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-const PORT = process.env.PORT || 3000;
+const PORT = process.env.PORT || 443;
 const DATA_DIR = process.env.DATA_DIR || __dirname;
 const DATA_FILE = path.join(DATA_DIR, 'data.json');
 try { if (DATA_DIR !== __dirname && !fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true }); } catch (e) {}
@@ -74,7 +74,7 @@ const server = http.createServer(async (req, res) => {
       if (!name || !pwd) return send(res, 400, { ok: false, msg: '账号密码不能为空' });
       if (db.users[name]) return send(res, 400, { ok: false, msg: '用户名已存在，请修改' });
       const salt = crypto.randomBytes(8).toString('hex');
-      db.users[name] = { salt, hash: hashPwd(pwd, salt), nickname, bio, status: 'online', autoReply: false };
+      db.users[name] = { salt, hash: hashPwd(pwd, salt), nickname, bio, status: 'online', autoReply: false, shape: 'triangle', color: '#f8e4bc', starType: 'twinkle' };
       db.friends[name] = [name]; // 自己一开始就在好友列表里
       save();
       return send(res, 200, { ok: true, username: name, nickname, bio });
@@ -107,6 +107,18 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, { ok: true, nickname, bio });
     }
 
+    // 保存星星外观（形状/颜色/类型）
+    if (p === '/api/star' && req.method === 'POST') {
+      const b = await readBody(req);
+      const name = String(b.user || '').trim();
+      if (!db.users[name]) return send(res, 404, { ok: false, msg: '用户不存在' });
+      if (b.shape) db.users[name].shape = String(b.shape).slice(0, 40);
+      if (b.color) db.users[name].color = String(b.color).slice(0, 20);
+      if (b.starType) db.users[name].starType = String(b.starType).slice(0, 20);
+      save();
+      return send(res, 200, { ok: true });
+    }
+
     // 设置在线状态 / 自动回复
     if (p === '/api/status' && req.method === 'POST') {
       const b = await readBody(req);
@@ -127,8 +139,17 @@ const server = http.createServer(async (req, res) => {
       const profiles = {};
       const statuses = {};
       for (const k of Object.keys(db.users)) {
-        profiles[k] = { nickname: db.users[k].nickname || k, bio: db.users[k].bio || '' };
-        statuses[k] = { status: db.users[k].status || 'online', autoReply: !!db.users[k].autoReply };
+        profiles[k] = {
+          nickname: db.users[k].nickname || k,
+          bio: db.users[k].bio || '',
+          shape: db.users[k].shape || 'triangle',
+          color: db.users[k].color || '#f8e4bc',
+          starType: db.users[k].starType || 'twinkle'
+        };
+        let st = db.users[k].status || 'online';
+        // 隐身对他人显示为离线
+        if (st === 'hidden' && k !== name) st = 'offline';
+        statuses[k] = { status: st, autoReply: !!db.users[k].autoReply };
       }
       const self = name && db.users[name]
         ? { nickname: db.users[name].nickname || name, bio: db.users[name].bio || '', status: db.users[name].status || 'online', autoReply: !!db.users[name].autoReply }

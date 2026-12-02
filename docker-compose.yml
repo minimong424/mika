@@ -4,9 +4,9 @@ services:
     container_name: mika
     restart: unless-stopped
     ports:
-      - "3000:3000"
+      - "443:443"
     environment:
-      - PORT=3000
+      - PORT=443
       - DATA_DIR=/app/data
     volumes:
       - ./data:/app/data
