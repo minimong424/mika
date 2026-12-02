@@ -20,6 +20,7 @@ try {
   for (const k of Object.keys(db.users || {})) {
     if (!db.users[k].status) db.users[k].status = 'online';
     if (db.users[k].autoReply === undefined) db.users[k].autoReply = false;
+    if (db.users[k].autoReplyText === undefined) db.users[k].autoReplyText = '';
   }
   for (const k of Object.keys(db.friends || {})) {
     if (!Array.isArray(db.friends[k])) db.friends[k] = [];
@@ -81,7 +82,7 @@ const handler = async (req, res) => {
       // 若指定星球已被认领则拒绝
       if (starKey && db.starOwners[starKey]) return send(res, 400, { ok: false, msg: '这颗星星已经被选择了' });
       const salt = crypto.randomBytes(8).toString('hex');
-      db.users[name] = { salt, hash: hashPwd(pwd, salt), nickname, bio, status: 'online', autoReply: false, shape: 'triangle', color: '#f8e4bc', starType: 'twinkle', starKey: starKey || '' };
+      db.users[name] = { salt, hash: hashPwd(pwd, salt), nickname, bio, status: 'online', autoReply: false, autoReplyText: '', shape: 'triangle', color: '#f8e4bc', starType: 'twinkle', starKey: starKey || '' };
       db.friends[name] = [name]; // 自己一开始就在好友列表里
       if (starKey) db.starOwners[starKey] = name;
       save();
@@ -133,12 +134,14 @@ const handler = async (req, res) => {
       const name = String(b.user || '').trim();
       const status = String(b.status || 'online').trim();
       const autoReply = !!b.autoReply;
+      const autoReplyText = String(b.autoReplyText || '').slice(0, 200);
       if (!db.users[name]) return send(res, 404, { ok: false, msg: '用户不存在' });
       if (!['offline','online','busy','hidden'].includes(status)) return send(res, 400, { ok: false, msg: '状态无效' });
       db.users[name].status = status;
       db.users[name].autoReply = autoReply;
+      db.users[name].autoReplyText = autoReplyText;
       save();
-      return send(res, 200, { ok: true, status, autoReply });
+      return send(res, 200, { ok: true, status, autoReply, autoReplyText });
     }
 
     // 状态：用户列表、资料、好友、申请、消息
@@ -160,7 +163,7 @@ const handler = async (req, res) => {
         statuses[k] = { status: st, autoReply: !!db.users[k].autoReply };
       }
       const self = name && db.users[name]
-        ? { nickname: db.users[name].nickname || name, bio: db.users[name].bio || '', status: db.users[name].status || 'online', autoReply: !!db.users[name].autoReply }
+        ? { nickname: db.users[name].nickname || name, bio: db.users[name].bio || '', status: db.users[name].status || 'online', autoReply: !!db.users[name].autoReply, autoReplyText: db.users[name].autoReplyText || '' }
         : null;
       return send(res, 200, {
         ok: true,
@@ -236,9 +239,10 @@ const handler = async (req, res) => {
         return send(res, 403, { ok: false, msg: '你们还不是好友，请等待对方通过好友申请' });
       }
       db.messages.push({ from, to, text, time: Date.now() });
-      // 对方开启自动回复时，回一条固定消息（由用户主动设置，非系统自动对话）
+      // 对方开启自动回复时，每收到一条消息就回一条设定内容（用户主动设置）
       if (db.users[to] && db.users[to].autoReply) {
-        db.messages.push({ from: to, to: from, text: '我暂时无法回复，请稍后再联系。', time: Date.now() + 1 });
+        const reply = db.users[to].autoReplyText || '我暂时无法回复，请稍后再联系。';
+        db.messages.push({ from: to, to: from, text: reply, time: Date.now() + 1 });
       }
       save();
       return send(res, 200, { ok: true });
