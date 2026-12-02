@@ -1708,8 +1708,6 @@
       // 右键：关闭选项
       el.addEventListener('contextmenu',e=>{
         e.preventDefault(); e.stopPropagation();
-        const st=(statuses[name]&&statuses[name].status)||'online';
-        if(st==='offline'||st==='hidden') return;
         pendingMiniClose=name;
         miniMenu.style.left=Math.min(e.clientX, W-140)+'px';
         miniMenu.style.top=Math.min(e.clientY, H-50)+'px';
