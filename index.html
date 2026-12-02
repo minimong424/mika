@@ -165,6 +165,34 @@
   .panel-settings .type-grid button{font-size:12px;display:flex;align-items:center;justify-content:center;gap:5px}
   #panelStatusGrid{grid-template-columns:repeat(4,1fr)}
   .panel-settings input{height:30px;padding:0 10px;background:rgba(10,12,15,.25);border:1px solid var(--line);border-radius:var(--radius);color:var(--txt);font-size:12px;outline:none}
+  .settings-panel .bio-wrap{
+    display:flex;align-items:center;gap:4px;height:30px;padding:0 8px 0 10px;
+    background:rgba(10,12,15,.25);border:1px solid var(--line);border-radius:var(--radius);
+    color:var(--txt);
+  }
+  .settings-panel .bio-wrap input{
+    flex:1;min-width:0;height:28px;padding:0;
+    background:transparent;border:none;outline:none;
+    color:var(--txt);font-size:12px;
+  }
+  .settings-panel .bio-wrap input::placeholder{color:var(--txt-dim);opacity:1}
+  .settings-panel .bio-wrap .emoji-btn{
+    width:24px;min-width:24px;height:24px;padding:0;background:none;border:none;border-radius:4px;
+    font-size:17px;line-height:1;color:var(--txt-dim);cursor:pointer;
+    transition:background .15s,color .15s;
+  }
+  .settings-panel .bio-wrap .emoji-btn:hover{color:var(--txt);background:rgba(190,196,206,.10)}
+  /* 简介表情面板：独立浮层，停靠在设置框体左侧，不覆盖设置面板内容 */
+  #bioEmojiPanel{
+    position:fixed;z-index:46;left:auto;right:332px;bottom:72px;
+    width:280px;height:300px;
+    padding:10px;display:flex;flex-direction:column;gap:6px;
+    background:rgba(18,21,26,.92);border:1px solid var(--line);border-radius:var(--radius);
+    box-shadow:0 8px 24px rgba(0,0,0,.4);
+  }
+  #bioEmojiPanel .emoji-tabs button{padding:2px 7px;font-size:11px}
+  #bioEmojiPanel .emoji-grid{grid-template-columns:repeat(8,1fr)}
+  #bioEmojiPanel .emoji-grid span{height:28px;font-size:18px}
   .panel-settings .tip{font-size:11px;color:var(--txt-dim);line-height:1.5}
   .msg-panel .tabs{display:flex;border-bottom:1px solid var(--line)}
   .msg-panel .tabs div{
@@ -202,8 +230,12 @@
     padding:12px 14px;border-bottom:1px solid var(--line);
     display:flex;justify-content:space-between;align-items:center;
   }
-  .chat-win .hd .nm{font-size:14px;display:flex;align-items:center;gap:7px}
+  .chat-win .hd .nm{font-size:14px;display:flex;align-items:center;gap:7px;min-width:0;flex:1}
   .chat-win .hd .nm .dot{margin-left:2px}
+  .chat-win .hd .chat-bio{
+    font-size:11px;color:var(--txt-dim);font-weight:400;
+    max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  }
   .chat-win .hd .x{cursor:pointer;color:var(--txt-dim);font-size:17px;line-height:1}
   .chat-win .hd .x:hover{color:var(--txt)}
   .chat-win .body{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:9px}
@@ -213,15 +245,48 @@
   .bubble.them{align-self:flex-start;background:rgba(190,196,206,.08);border:1px solid rgba(198,204,214,.14)}
   .bubble.me{align-self:flex-end;background:rgba(190,196,206,.15);border:1px solid rgba(198,204,214,.20)}
   .chat-win .foot{display:flex;gap:8px;padding:10px;border-top:1px solid var(--line)}
+  /* 输入框向右延长，把表情按钮框进去 */
+  .chat-win .foot .input-wrap{
+    flex:1;height:32px;display:flex;align-items:center;gap:4px;padding:0 8px 0 10px;
+    background:rgba(10,12,15,.25);border:1px solid var(--line);border-radius:var(--radius);
+  }
   .chat-win .foot input{
-    flex:1;height:32px;padding:0 10px;background:rgba(10,12,15,.25);
-    border:1px solid var(--line);border-radius:var(--radius);color:var(--txt);font-size:13px;outline:none;
+    flex:1;min-width:0;height:30px;padding:0;background:none;border:none;
+    color:var(--txt);font-size:13px;outline:none;
   }
   .chat-win .foot button{
     width:60px;background:rgba(190,196,206,.10);border:1px solid var(--line);
     border-radius:var(--radius);color:var(--txt);font-size:13px;cursor:pointer;
   }
   .chat-win .foot button:hover{background:rgba(190,196,206,.18)}
+  /* 表情按钮：框内右侧的无框笑脸 */
+  .chat-win .foot .emoji-btn{
+    width:26px;min-width:26px;padding:0;
+    background:none;border:none;border-radius:0;
+    font-size:20px;line-height:1;color:var(--txt-dim);
+  }
+  .chat-win .foot .emoji-btn:hover{background:none;color:var(--txt)}
+  /* emoji 面板 */
+  .emoji-panel{
+    position:absolute;left:10px;right:10px;bottom:52px;z-index:5;
+    height:190px;padding:8px;display:flex;flex-direction:column;
+    background:var(--panel-solid);border:1px solid var(--line);border-radius:var(--radius);
+    backdrop-filter:blur(9px);box-shadow:0 8px 24px rgba(0,0,0,.4);
+  }
+  .emoji-tabs{display:flex;gap:4px;margin-bottom:6px;flex-wrap:wrap}
+  .emoji-tabs button{
+    flex:none;padding:2px 8px;font-size:11px;background:none;border:1px solid transparent;
+    border-radius:3px;color:var(--txt-dim);cursor:pointer;
+  }
+  .emoji-tabs button.on{color:var(--txt);border-color:var(--line)}
+  .emoji-grid{flex:1;overflow-y:auto;display:grid;grid-template-columns:repeat(8,1fr);gap:2px}
+  .emoji-grid::-webkit-scrollbar{width:4px}
+  .emoji-grid::-webkit-scrollbar-thumb{background:rgba(190,196,206,.2);border-radius:2px}
+  .emoji-grid span{
+    display:flex;align-items:center;justify-content:center;height:30px;
+    font-size:19px;cursor:pointer;border-radius:3px;user-select:none;
+  }
+  .emoji-grid span:hover{background:rgba(190,196,206,.15)}
   .chat-win .hd{cursor:move}
   .chat-win.minimized{transition:left .35s ease,top .35s ease,width .35s ease,height .35s ease,opacity .25s ease}
   /* 缩小的对话星球：在好友按钮右侧依次排列 */
@@ -231,7 +296,9 @@
   }
   .mini-item{
     position:relative;
-    display:flex;flex-direction:column;align-items:center;gap:6px;cursor:pointer;
+    width:50px;height:44px;flex:none;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    cursor:pointer;
     animation:miniFloat 8s ease-in-out infinite alternate;
   }
   .mini-item .mini-unread{
@@ -242,10 +309,9 @@
   }
   .mini-item .mini-unread.hidden{display:none}
   .mini-item canvas{
-    width:64px;height:56px;display:block;
-    filter:drop-shadow(0 0 6px rgba(246,217,138,.45));transition:width .2s,height .2s;
+    width:100%;height:100%;display:block;flex:none;
   }
-  .mini-item:hover canvas{width:72px;height:66px;filter:drop-shadow(0 0 10px rgba(246,217,138,.8))}
+  .mini-item:hover{width:58px;height:52px}
   @keyframes miniFloat{
     0%  {transform:translateY(0)}
     50% {transform:translateY(-4px)}
@@ -521,11 +587,16 @@
     </div>
     <div class="grp">
       <label>一句话自我介绍</label>
-      <input id="profileBio" placeholder="介绍自己" style="height:30px;padding:0 10px;background:rgba(10,12,15,.25);border:1px solid var(--line);border-radius:var(--radius);color:var(--txt);font-size:12px;outline:none">
+      <div class="bio-wrap">
+        <input id="profileBio" placeholder="介绍自己" style="flex:1;min-width:0;height:28px;padding:0;background:transparent;border:none;outline:none;color:var(--txt);font-size:12px">
+        <button id="bioEmojiBtn" class="emoji-btn" title="表情">☺</button>
+      </div>
     </div>
     <button class="primary-btn" id="profileSave" style="height:32px;font-size:13px">保存资料</button>
   </div>
 </div>
+<!-- 简介表情浮层：必须放在消息面板外，避免被 backdrop-filter / overflow:hidden 裁剪导致点击无反应 -->
+<div class="hidden" id="bioEmojiPanel"></div>
 
 <!-- 搜索结果 -->
 <div class="panel search-result hidden" id="searchResult"></div>
@@ -567,9 +638,16 @@
 
 <!-- 聊天窗 -->
 <div class="panel chat-win hidden" id="chatWin">
-  <div class="hd" id="chatDrag"><span class="nm"><span id="chatName"></span><span id="chatStatus"></span></span><span class="x" id="chatClose">✕</span></div>
+  <div class="hd" id="chatDrag"><span class="nm"><span id="chatName"></span><span id="chatStatus"></span><span class="chat-bio" id="chatBio"></span></span><span class="x" id="chatClose">✕</span></div>
   <div class="body" id="chatBody"></div>
-  <div class="foot"><input id="chatInput" placeholder="说点什么…"><button id="chatSend">发送</button></div>
+  <div class="foot">
+    <div class="input-wrap">
+      <input id="chatInput" placeholder="说点什么…">
+      <button id="emojiBtn" class="emoji-btn" title="表情">☺</button>
+    </div>
+    <button id="chatSend">发送</button>
+  </div>
+  <div class="emoji-panel hidden" id="emojiPanel"></div>
 </div>
 
 <!-- 缩小的对话星球：在好友按钮右侧依次排列 -->
@@ -621,6 +699,8 @@
   let starOwners = {}; // starKey -> username（需在 draw 之前声明，避免 TDZ）
   let profiles = {}; // username -> {nickname, bio, shape, color}
   let statuses = {}; // username -> {status, autoReply}
+  let friendStarHits = []; // 星群里好友星的当前屏幕坐标（每帧更新，供悬浮/点击命中）
+  let current='', chatWin=null; // 聊天窗状态（需在 draw 之前声明，避免 TDZ）
   function starOwnerName(s){ return s && s.starKey ? starOwners[s.starKey] : ''; }
   // 基于索引的确定性随机，保证每次刷新星星坐标一致（认领归属才能稳定对应）
   function seededRnd(seed){
@@ -726,15 +806,211 @@
     }
     c.closePath();
   }
-  function drawShape(c,x,y,r,hex,shape,ang,alpha){
+  /* ===== 软3D黏土星球渲染核心 ===== */
+  const mix=(a,b,t)=>[Math.round(a[0]+(b[0]-a[0])*t),Math.round(a[1]+(b[1]-a[1])*t),Math.round(a[2]+(b[2]-a[2])*t)];
+  const rgba=(c,a)=>`rgba(${c[0]},${c[1]},${c[2]},${a})`;
+  function strHash(s){ let h=2166136261>>>0; for(let i=0;i<s.length;i++){ h^=s.charCodeAt(i); h=Math.imul(h,16777619); } return h>>>0; }
+  // 陨石坑球面分布（黄金角螺旋 + 确定性抖动），按 seed 缓存
+  const craterCache=new Map();
+  function getCraters(seed){
+    if(craterCache.has(seed)) return craterCache.get(seed);
+    const rnd=seededRnd(seed||1), arr=[], n=10, off=rnd()*6.28;
+    for(let i=0;i<n;i++){
+      const yy=1-(i+.5)/n*2;
+      const rad=Math.sqrt(Math.max(0,1-yy*yy));
+      const th=i*2.399963+off;
+      arr.push({nx:Math.cos(th)*rad, ny:yy, nz:Math.sin(th)*rad, s:.10+rnd()*.13});
+    }
+    craterCache.set(seed,arr); return arr;
+  }
+  // 绒面噪点 pattern（很淡），按 context 缓存
+  const noiseCache=new WeakMap();
+  function getNoise(c){
+    if(noiseCache.has(c)) return noiseCache.get(c);
+    const nc=document.createElement('canvas'); nc.width=nc.height=96;
+    const nx=nc.getContext('2d'), img=nx.createImageData(96,96), rnd=seededRnd(98765);
+    for(let i=0;i<img.data.length;i+=4){
+      const v=210+Math.floor(rnd()*45);
+      img.data[i]=img.data[i+1]=img.data[i+2]=v;
+      img.data[i+3]=Math.floor(rnd()*30);
+    }
+    nx.putImageData(img,0,0);
+    const p=c.createPattern(nc,'repeat'); noiseCache.set(c,p); return p;
+  }
+  // 核心：参考图风格的软3D星球（绝对坐标绘制），坑随 rotX/rotY/spin 转动
+  function drawPlanetCore(c,x,y,r,col,alpha,spin,haloMul,seed){
+    const hm=haloMul||3.4;
+    const bright=mix(col,[255,255,255],.52), light=mix(col,[255,255,255],.18), shade=mix(col,[14,20,42],.44);
+    c.save();
+    // 柔和外发光
+    const halo=c.createRadialGradient(x,y,r*.2,x,y,r*hm);
+    halo.addColorStop(0,rgba(col,alpha*.30)); halo.addColorStop(.45,rgba(col,alpha*.09)); halo.addColorStop(1,rgba(col,0));
+    c.fillStyle=halo; c.beginPath(); c.arc(x,y,r*hm,0,7); c.fill();
+    // 球体体积：左上高光 → 提亮 → 主色 → 右下压暗偏冷
+    const ball=c.createRadialGradient(x-r*.36,y-r*.4,r*.04,x,y,r*1.08);
+    ball.addColorStop(0,rgba(bright,alpha)); ball.addColorStop(.32,rgba(light,alpha));
+    ball.addColorStop(.68,rgba(col,alpha)); ball.addColorStop(1,rgba(shade,alpha));
+    c.fillStyle=ball; c.beginPath(); c.arc(x,y,r,0,7); c.fill();
+    c.save(); c.beginPath(); c.arc(x,y,r,0,7); c.clip();
+    // 陨石坑：随视角旋转，正面圆、边缘扁、背面隐藏
+    const ry=rotY+autoRot+spin, cy=Math.cos(ry), sy=Math.sin(ry), cx=Math.cos(rotX), sx=Math.sin(rotX);
+    getCraters(seed).forEach(cr=>{
+      const x1=cr.nx*cy-cr.nz*sy, z1=cr.nx*sy+cr.nz*cy;
+      const y1=cr.ny*cx-z1*sx, z2=cr.ny*sx+z1*cx;
+      if(z2<=.14) return;
+      const px=x+x1*r, py=y+y1*r, sq=Math.max(.2,z2), crr=cr.s*r;
+      c.save(); c.translate(px,py); c.rotate(Math.atan2(y1,x1)); c.scale(sq,1);
+      const ridge=c.createLinearGradient(-crr,-crr,crr,crr);
+      ridge.addColorStop(0,rgba(mix(col,[255,255,255],.62),alpha*.92));
+      ridge.addColorStop(.55,rgba(light,alpha*.85)); ridge.addColorStop(1,rgba(shade,alpha*.75));
+      c.beginPath(); c.arc(0,0,crr,0,7); c.fillStyle=ridge; c.fill();
+      const ir=crr*.73;
+      const inner=c.createRadialGradient(-ir*.25,-ir*.25,0,0,0,ir);
+      inner.addColorStop(0,rgba(mix(col,[8,14,34],.58),alpha*.95));
+      inner.addColorStop(.7,rgba(mix(col,[18,26,52],.34),alpha*.9));
+      inner.addColorStop(1,rgba(light,alpha*.85));
+      c.beginPath(); c.arc(0,0,ir,0,7); c.fillStyle=inner; c.fill();
+      const br=crr*.4;
+      const bot=c.createRadialGradient(br*.12,br*.12,0,0,0,br);
+      bot.addColorStop(0,rgba(mix(col,[255,255,255],.3),alpha*.9));
+      bot.addColorStop(1,rgba(mix(col,[26,36,66],.28),alpha*.82));
+      c.beginPath(); c.arc(0,0,br,0,7); c.fillStyle=bot; c.fill();
+      c.restore();
+    });
+    // 绒面质感
+    if(r>4){ c.globalAlpha=alpha*.5; c.fillStyle=getNoise(c); c.fillRect(x-r,y-r,r*2,r*2); c.globalAlpha=1; }
+    c.restore();
+    // 边缘轮廓光（左上受光侧）
+    c.strokeStyle=rgba([255,255,255],alpha*.28); c.lineWidth=Math.max(.5,r*.028);
+    c.beginPath(); c.arc(x,y,r*.985,Math.PI*1.04,Math.PI*1.78); c.stroke();
+    // 镜面高光
+    c.fillStyle=rgba([255,255,255],alpha*.5);
+    c.beginPath(); c.ellipse(x-r*.33,y-r*.38,r*.2,r*.11,-.6,0,7); c.fill();
+    c.restore();
+  }
+  // 球面投影器：把球面单位向量投影成相对球心的屏幕偏移，随视角旋转（背面隐藏）
+  function sphereProjector(r,spin){
+    const ry=rotY+autoRot+spin, cy=Math.cos(ry), sy=Math.sin(ry), cx=Math.cos(rotX), sx=Math.sin(rotX);
+    return (nx,ny,nz)=>{
+      const x1=nx*cy-nz*sy, z1=nx*sy+nz*cy;
+      const y1=ny*cx-z1*sx, z2=ny*sx+z1*cx;
+      return {x:x1*r, y:y1*r, z:z2, vis:z2>0};
+    };
+  }
+  // 球面大圆弧：u、v 为正交单位基向量，画 a∈[t0,t1] 的可见段
+  function sphereArc(c,P,u,v,t0,t1,color,width){
+    c.beginPath(); let open=false; const steps=52;
+    for(let i=0;i<=steps;i++){
+      const a=t0+(t1-t0)*i/steps;
+      const q=P(u[0]*Math.cos(a)+v[0]*Math.sin(a), u[1]*Math.cos(a)+v[1]*Math.sin(a), u[2]*Math.cos(a)+v[2]*Math.sin(a));
+      if(!q.vis){ open=false; continue; }
+      if(!open){ c.moveTo(q.x,q.y); open=true; } else c.lineTo(q.x,q.y);
+    }
+    c.strokeStyle=color; c.lineWidth=width; c.stroke();
+  }
+  function drawShape(c,x,y,r,hex,shape,ang,alpha,haloMul,seed){
     const col=hexRgb(hex);
+    const hm=haloMul||3.4; // 光晕半径倍数：缩略星球传较小值，避免超出画布被裁出硬边
+    const sd=(seed===undefined)?strHash(hex+shape):seed;
+    // 泡泡：半透明玻璃球，单独处理，仍保留立体高光
+    if(shape==='bubble'){
+      c.save(); c.translate(x,y); c.rotate(ang);
+      const bg=c.createRadialGradient(-r*.32,-r*.36,r*.05,0,0,r);
+      bg.addColorStop(0,`rgba(255,255,255,${alpha*.55})`);
+      bg.addColorStop(.45,`rgba(${col[0]},${col[1]},${col[2]},${alpha*.13})`);
+      bg.addColorStop(.82,`rgba(${col[0]},${col[1]},${col[2]},${alpha*.24})`);
+      bg.addColorStop(1,`rgba(${Math.min(255,col[0]+22)},${Math.min(255,col[1]+22)},${Math.min(255,col[2]+22)},${alpha*.58})`);
+      c.beginPath(); c.arc(0,0,r,0,7); c.fillStyle=bg; c.fill();
+      c.strokeStyle=`rgba(255,255,255,${alpha*.5})`; c.lineWidth=Math.max(.5,r*.06);
+      c.beginPath(); c.arc(0,0,r,0,7); c.stroke();
+      c.fillStyle=`rgba(255,255,255,${alpha*.7})`;
+      c.beginPath(); c.ellipse(-r*.3,-r*.4,r*.18,r*.1,-.5,0,7); c.fill();
+      c.restore(); return;
+    }
+    // 统一软3D球体底座（参考图画风），坑随视角旋转
+    drawPlanetCore(c,x,y,r,col,alpha,ang,hm,sd);
+    // 球面纹理：随 rotX/rotY/自转 改变角度
+    const P=sphereProjector(r,ang);
     c.save(); c.translate(x,y);
-    const halo=c.createRadialGradient(0,0,0,0,0,r*3.4);
-    halo.addColorStop(0,`rgba(${col[0]},${col[1]},${col[2]},${alpha*.34})`);
-    halo.addColorStop(.45,`rgba(${col[0]},${col[1]},${col[2]},${alpha*.09})`);
-    halo.addColorStop(1,`rgba(${col[0]},${col[1]},${col[2]},0)`);
-    c.fillStyle=halo; c.beginPath(); c.arc(0,0,r*3.4,0,7); c.fill();
-    c.rotate(ang);
+    const dark=rgba(mix(col,[10,14,30],.72),alpha*.9);
+    const darkSoft=rgba(mix(col,[10,14,30],.45),alpha*.82);
+    const white=rgba([255,255,255],alpha*.85);
+    const lw=Math.max(.6,r*.075);
+    if(shape==='basketball'){
+      const X=[1,0,0],Y=[0,1,0],Z=[0,0,1],s=Math.SQRT1_2;
+      c.lineCap='round';
+      sphereArc(c,P,X,Z,0,6.2832,dark,lw);
+      sphereArc(c,P,Y,Z,0,6.2832,dark,lw);
+      sphereArc(c,P,[s,0,s],Y,-1.2,1.2,dark,lw);
+      sphereArc(c,P,[-s,0,s],Y,-1.2,1.2,dark,lw);
+    }else if(shape==='football'){
+      const centers=[[0,0,1]];
+      for(let i=0;i<5;i++){const a=i*Math.PI*2/5;centers.push([Math.cos(a)*.8,Math.sin(a)*.8,.6]);}
+      centers.forEach(ctr=>{
+        const L=Math.hypot(ctr[0],ctr[1],ctr[2]);const C=[ctr[0]/L,ctr[1]/L,ctr[2]/L];
+        let t=[0,1,0]; if(Math.abs(C[1])>.9) t=[1,0,0];
+        let e1=[C[1]*t[2]-C[2]*t[1],C[2]*t[0]-C[0]*t[2],C[0]*t[1]-C[1]*t[0]];
+        const el=Math.hypot(e1[0],e1[1],e1[2])||1; e1=[e1[0]/el,e1[1]/el,e1[2]/el];
+        const e2=[C[1]*e1[2]-C[2]*e1[1],C[2]*e1[0]-C[0]*e1[2],C[0]*e1[1]-C[1]*e1[0]];
+        const pts=[];let ok=true;
+        for(let i=0;i<5;i++){
+          const a=i*Math.PI*2/5-Math.PI/2;
+          const v=[C[0]+(e1[0]*Math.cos(a)+e2[0]*Math.sin(a))*.42,
+                   C[1]+(e1[1]*Math.cos(a)+e2[1]*Math.sin(a))*.42,
+                   C[2]+(e1[2]*Math.cos(a)+e2[2]*Math.sin(a))*.42];
+          const VL=Math.hypot(v[0],v[1],v[2]);const q=P(v[0]/VL,v[1]/VL,v[2]/VL);
+          if(!q.vis){ok=false;break;} pts.push(q);
+        }
+        if(ok){c.beginPath();c.moveTo(pts[0].x,pts[0].y);pts.slice(1).forEach(p=>c.lineTo(p.x,p.y));c.closePath();c.fillStyle=dark;c.fill();}
+      });
+    }else if(shape==='tennis'){
+      const s=Math.SQRT1_2,Y=[0,1,0]; c.lineCap='round';
+      sphereArc(c,P,[s,0,s],Y,-1.15,1.15,white,lw);
+      sphereArc(c,P,[-s,0,s],Y,-1.15,1.15,white,lw);
+    }else if(shape==='cheese'){
+      [[0,0,1],[.75,.35,.55],[-.7,.4,.6],[.1,-.8,.6]].forEach((h,i)=>{
+        const L=Math.hypot(h[0],h[1],h[2]);const q=P(h[0]/L,h[1]/L,h[2]/L);
+        if(!q.vis)return;
+        const rr=(i?r*.13:r*.17)*Math.max(.35,q.z);
+        c.fillStyle=darkSoft; c.beginPath(); c.arc(q.x,q.y,rr,0,7); c.fill();
+      });
+    }else if(shape==='spiky'){
+      for(let i=0;i<12;i++){
+        const yy=1-(i+.5)/12*2, rad=Math.sqrt(Math.max(0,1-yy*yy)),th=i*2.399963+(sd%100)/100;
+        const v=[Math.cos(th)*rad,yy,Math.sin(th)*rad];
+        const base=P(v[0],v[1],v[2]); if(!base.vis)continue;
+        const tip=P(v[0]*1.34,v[1]*1.34,v[2]*1.34);
+        let t=[0,1,0];if(Math.abs(v[1])>.9)t=[1,0,0];
+        const e=[v[1]*t[2]-v[2]*t[1],v[2]*t[0]-v[0]*t[2],v[0]*t[1]-v[1]*t[0]];
+        const el=Math.hypot(e[0],e[1],e[2])||1;
+        const p1=P(v[0]*.95+e[0]/el*.15,v[1]*.95+e[1]/el*.15,v[2]*.95+e[2]/el*.15);
+        const p2=P(v[0]*.95-e[0]/el*.15,v[1]*.95-e[1]/el*.15,v[2]*.95-e[2]/el*.15);
+        c.beginPath();c.moveTo(p1.x,p1.y);c.lineTo(tip.x,tip.y);c.lineTo(p2.x,p2.y);c.closePath();
+        c.fillStyle=rgba(mix(col,[255,255,255],.32),alpha*.95);c.fill();
+      }
+    }else if(shape==='flower'){
+      for(let i=0;i<6;i++){
+        const a=i*Math.PI/3;
+        const v=[Math.cos(a)*.72,Math.sin(a)*.72,.69];
+        const L=Math.hypot(v[0],v[1],v[2]);const q=P(v[0]/L,v[1]/L,v[2]/L);
+        if(!q.vis)continue;
+        const pr=r*.32*Math.max(.35,q.z);
+        c.fillStyle=rgba(mix(col,[255,255,255],.28),alpha*.9);
+        c.beginPath();c.ellipse(q.x,q.y,pr,pr*.78,a+ang,0,7);c.fill();
+      }
+      const q=P(0,0,1);if(q.vis){c.fillStyle=dark;c.beginPath();c.arc(q.x,q.y,r*.18*Math.max(.4,q.z),0,7);c.fill();}
+    }else if(shape==='triangle'){
+      const Y=[0,1,0],Z=[0,0,1],s3=Math.sqrt(3)/2;
+      c.lineCap='round';
+      sphereArc(c,P,[0,-1,0],[s3,.5,0],-.5,.5,white,lw*.8);
+    }else if(shape==='rivet'||shape==='nut'){
+      const X=[1,0,0],Y=[0,1,0]; c.lineCap='round';
+      sphereArc(c,P,X,Y,0,6.2832,darkSoft,lw);
+      const q=P(0,0,1);if(q.vis){c.fillStyle=dark;c.beginPath();c.arc(q.x,q.y,r*.24*Math.max(.4,q.z),0,7);c.fill();}
+    }
+    // moon 及默认：陨石坑由球体核心提供
+    c.restore(); return;
+    /* ---- 以下为旧版平面绘制（不再执行） ---- */
     const fill=shapeFill(c,r,col,alpha);
     const cr=Math.min(255,col[0]+20),cg=Math.min(255,col[1]+20),cb=Math.min(255,col[2]+20);
     const dr=Math.round(col[0]*.55),dg=Math.round(col[1]*.55),db=Math.round(col[2]*.55);
@@ -955,7 +1231,7 @@
         let a=alpha, rr=r;
         if(myType==='steady') a=.96;
         else if(myType==='pulse'){ a=.55+.45*(.5+.5*Math.sin(t*1.6)); rr*=1+.09*Math.sin(t*1.6); }
-        drawShape(ctx,p.x,p.y,Math.max(2.2,rr*1.25),myColor,myShape,t*.38,a);
+        drawShape(ctx,p.x,p.y,Math.max(2.2,rr*1.25),myColor,myShape,t*.38,a,undefined,20261202);
         continue;
       }
       // 被认领的星球：用主人的形状/颜色/类型绘制，实时同步
@@ -968,7 +1244,7 @@
         if(prof.starType==='steady') a=.96;
         else if(prof.starType==='pulse') a=.55+.45*(.5+.5*Math.sin(t*1.6));
         const ownColor = off ? '#8a9099' : (prof.color || '#ffe6a8');
-        drawShape(ctx,p.x,p.y,Math.max(3.5,r*2.2),ownColor,prof.shape||'triangle',t*.3,a);
+        drawShape(ctx,p.x,p.y,Math.max(3.5,r*2.2),ownColor,prof.shape||'triangle',t*.3,a,undefined,strHash(owner));
         continue;
       }
       const col = s.c;
@@ -1016,22 +1292,21 @@
         ctx.fillStyle=mid; ctx.beginPath(); ctx.arc(p.x,p.y,midR,0,7); ctx.fill();
       }
 
-      // 立体球体：左上高光 → 提亮主色 → 主色 → 边缘暗部
-      const ball = ctx.createRadialGradient(p.x-r*.38,p.y-r*.38,r*.06,p.x,p.y,r);
-      ball.addColorStop(0,`rgba(255,255,255,${Math.min(1,alpha*1.05)})`);
-      ball.addColorStop(.32,`rgba(${cr},${cg},${cb},${alpha})`);
-      ball.addColorStop(.72,`rgba(${col[0]},${col[1]},${col[2]},${alpha})`);
-      ball.addColorStop(1,`rgba(${dr},${dg},${db},${alpha*.32})`);
+      // 软3D小星球：左上高光 → 提亮 → 主色 → 右下压暗偏冷（参考图画风）
+      const bc=mix(col,[255,255,255],.5), bl=mix(col,[255,255,255],.16), bd=mix(col,[14,20,42],.42);
+      const ball = ctx.createRadialGradient(p.x-r*.36,p.y-r*.4,r*.04,p.x,p.y,r*1.06);
+      ball.addColorStop(0,rgba(bc,alpha));
+      ball.addColorStop(.34,rgba(bl,alpha));
+      ball.addColorStop(.7,rgba(col,alpha));
+      ball.addColorStop(1,rgba(bd,alpha*.9));
       ctx.fillStyle = ball; ctx.beginPath(); ctx.arc(p.x,p.y,r,0,7); ctx.fill();
-
-      // 亮核 + 镜面高光
-      ctx.fillStyle = `rgba(255,255,255,${Math.min(1,alpha*1.1)})`;
-      ctx.beginPath(); ctx.arc(p.x,p.y,Math.max(.7,r*.32),0,7); ctx.fill();
-      ctx.fillStyle = `rgba(255,255,255,${alpha*.95})`;
-      ctx.beginPath(); ctx.arc(p.x-r*.32,p.y-r*.32,Math.max(.45,r*.20),0,7); ctx.fill();
+      // 镜面高光（左上小点）
+      ctx.fillStyle = `rgba(255,255,255,${alpha*.6})`;
+      ctx.beginPath(); ctx.arc(p.x-r*.33,p.y-r*.36,Math.max(.4,r*.18),0,7); ctx.fill();
     }
 
     // 好友星群：加为好友后，好友的星星出现在自己星星附近（形状/颜色与好友设置相同，实时同步）
+    friendStarHits=[];
     if(showMeMarker && friends.length){
       const others=friends.filter(n=>n && n!==currentUser);
       others.forEach((name,i)=>{
@@ -1046,7 +1321,9 @@
         const color = offline ? '#8a9099' : (prof.color||'#ffe6a8');
         const alpha = offline ? .65 : .95;
         const fr = Math.max(3, 4.2*fp.k*1.3);
-        drawShape(ctx, fp.x, fp.y, fr, color, prof.shape||'triangle', t*.3+i, alpha);
+        drawShape(ctx, fp.x, fp.y, fr, color, prof.shape||'triangle', t*.3+i, alpha,undefined,strHash(name));
+        // 记录命中区域（供悬浮显示简介、点击打开聊天）
+        friendStarHits.push({name, x:fp.x, y:fp.y, r:Math.max(10, fr*1.3)});
         // 好友名称
         ctx.font='11px Arial'; ctx.textAlign='center';
         ctx.fillStyle=`rgba(210,216,226,${alpha*.85})`;
@@ -1054,6 +1331,42 @@
         ctx.fillText((profiles[name]&&profiles[name].nickname)||name, fp.x, fp.y+fr+14);
         ctx.shadowBlur=0; ctx.textAlign='left';
       });
+    }
+
+    // 聊天窗打开时：自己星与当前好友星之间牵一条银色发光曲线，缓缓飘荡
+    if(current && chatWin && !chatWin.classList.contains('hidden') && showMeMarker){
+      const target=friendStarHits.find(f=>f.name===current);
+      const me=project(visitor);
+      if(target && me){
+        const x1=me.x, y1=me.y, x2=target.x, y2=target.y;
+        const dx=x2-x1, dy=y2-y1, len=Math.hypot(dx,dy)||1;
+        const nx=-dy/len, ny=dx/len; // 连线法向量
+        const amp=Math.min(70, len*.30);
+        // 两个控制点随时间做不同频率的正弦摆动 → 曲线缓缓变形
+        const w1=Math.sin(t*.55)*.7+Math.sin(t*.23+1.3)*.3;
+        const w2=Math.cos(t*.47+2.1)*.7+Math.sin(t*.31)*.3;
+        const c1x=x1+dx*.32+nx*amp*w1, c1y=y1+dy*.32+ny*amp*w1;
+        const c2x=x1+dx*.68+nx*amp*w2, c2y=y1+dy*.68+ny*amp*w2;
+        ctx.save(); ctx.lineCap='round';
+        // 金属蛛丝：极细、半透明冷银，轻盈不抢戏
+        ctx.strokeStyle='rgba(205,216,232,.48)'; ctx.lineWidth=0.7;
+        ctx.shadowColor='rgba(214,228,246,.35)'; ctx.shadowBlur=3;
+        ctx.beginPath(); ctx.moveTo(x1,y1); ctx.bezierCurveTo(c1x,c1y,c2x,c2y,x2,y2); ctx.stroke();
+        ctx.shadowBlur=0;
+        // 特定位置反光：沿丝分布的极小高光点，缓缓游走并呼吸明灭
+        const bez=(p0,p1,p2,p3,u)=>{const m=1-u;return m*m*m*p0+3*m*m*u*p1+3*m*u*u*p2+u*u*u*p3;};
+        const glints=[0.16,0.39,0.63,0.84];
+        glints.forEach((base,i)=>{
+          const u=Math.min(.97,Math.max(.03, base+Math.sin(t*.35+i*1.7)*.035));
+          const gx=bez(x1,c1x,c2x,x2,u), gy=bez(y1,c1y,c2y,y2,u);
+          const s=Math.sin(t*.9+i*2.1), pulse=.4+.6*s*s;
+          ctx.beginPath(); ctx.arc(gx,gy,.85+.5*pulse,0,Math.PI*2);
+          ctx.fillStyle='rgba(238,245,255,'+(0.45+.5*pulse).toFixed(3)+')';
+          ctx.shadowColor='rgba(214,230,255,.9)'; ctx.shadowBlur=7*pulse;
+          ctx.fill();
+        });
+        ctx.restore();
+      }
     }
 
     // 登录后在自己星星上方悬浮亮黄色倒三角（带呼吸浮动）
@@ -1125,7 +1438,13 @@
     if(drag) e.preventDefault();
     if(drag && !moved && drag.button === 0){
       const hit = hitUserStar(e.clientX, e.clientY);
-      if(hit) openStarCard(hit, e.clientX, e.clientY);
+      if(hit && hit.isFriendStar){
+        // 好友星：点击打开聊天窗
+        hideStarCard();
+        if(!loggedIn){ toast('登录后才能和好友聊天'); return; }
+        openChat(hit.friendName);
+      }
+      else if(hit) openStarCard(hit, e.clientX, e.clientY);
       else hideStarCard();
     }
     drag = null; canvas.classList.remove('dragging');
@@ -1138,6 +1457,16 @@
   };
   function hitUserStar(mx,my){
     let best=null, bd=14;
+    // 星群里的好友星优先命中（悬浮显示简介、点击打开聊天）
+    for(const f of friendStarHits){
+      const d=Math.hypot(f.x-mx, f.y-my);
+      if(d < Math.min(bd, f.r)){
+        bd=d;
+        const prof=profiles[f.name]||{};
+        best={ isFriendStar:true, name:prof.nickname||f.name, bio:prof.bio||'', friendName:f.name };
+      }
+    }
+    if(best) return best;
     for(const s of stars){
       if(!s.starKey && !s.isMe) continue; // 只命中可认领的星和自己的星
       const p = project(s); if(!p) continue;
@@ -1149,6 +1478,7 @@
   }
   const tip = document.getElementById('starTip');
   function starDisplay(s){
+    if(s.isFriendStar) return { name: s.name, bio: s.bio }; // 好友星群：名字+简介（实时）
     if(s.isMe) return { name: (loggedIn&&myNickname)?myNickname:s.name, bio: (loggedIn&&myBio)?myBio:s.bio };
     const owner=starOwnerName(s);
     if(owner && profiles[owner]) return { name: profiles[owner].nickname||owner, bio: profiles[owner].bio||'' };
@@ -1211,7 +1541,7 @@
     const color = offline ? '#8a9099' : (prof.color||'#ffe6a8');
     const r=canvas.width/2-2;
     mx.clearRect(0,0,canvas.width,canvas.height);
-    drawShape(mx,canvas.width/2,canvas.height/2,r,color,prof.shape||'triangle',0,offline?.7:1);
+    drawShape(mx,canvas.width/2,canvas.height/2,r,color,prof.shape||'triangle',0,offline?.7:1,undefined,strHash(name));
   }
   let requests = []; // 发给我的好友申请
   let myNickname = '', myBio = '', myStatus = 'online', myAutoReply = false, myAutoReplyText = '';
@@ -1497,12 +1827,18 @@
   function statusDotSpan(username){
     const s=document.createElement('span'); s.innerHTML=statusDotHtml(username); return s.firstChild;
   }
-  // 聊天窗标题：好友名右侧实时状态点
+  // 聊天窗标题：好友名右侧实时状态点 + 好友自我介绍（直接显示话语）
   function updateChatStatus(){
     const el=document.getElementById('chatStatus');
+    const bioEl=document.getElementById('chatBio');
     if(!el) return;
-    if(current && !chatWin.classList.contains('hidden')) el.innerHTML=statusDotHtml(current);
-    else el.innerHTML='';
+    if(current && !chatWin.classList.contains('hidden')){
+      el.innerHTML=statusDotHtml(current);
+      if(bioEl) bioEl.textContent=(profiles[current]&&profiles[current].bio)||'';
+    }else{
+      el.innerHTML='';
+      if(bioEl) bioEl.textContent='';
+    }
   }
   function displayName(username){ return (profiles[username]&&profiles[username].nickname)||username; }
   function renderMsgList(){
@@ -1607,16 +1943,16 @@
   };
 
   /* ---------- 聊天 ---------- */
-  const chatWin=document.getElementById('chatWin');
+  chatWin=document.getElementById('chatWin');
   const chatBody=document.getElementById('chatBody');
   const chatInput=document.getElementById('chatInput');
-  let current='', chatDragged=false;
+  let chatDragged=false;
   function openChat(name){
     current=name;
     chatDragged=false;
     document.getElementById('chatName').textContent=name;
-    updateChatStatus();
     chatWin.classList.remove('hidden','minimized');
+    updateChatStatus();
     chatWin.style.opacity='1';
     chatWin.style.pointerEvents='auto';
     // 打开对话：清零该好友未读 + 置顶
@@ -1650,6 +1986,7 @@
     }else{
       minimizeChat();
     }
+    document.getElementById('emojiPanel').classList.add('hidden');
   };
 
   // 聊天窗拖动（按住标题栏）
@@ -1702,19 +2039,19 @@
     const alpha = offline ? .72 : 1;
     const w=canvas.width, h=canvas.height;
     mx.clearRect(0,0,w,h);
-    // 星球：恢复原来的显示大小（内部半径 31 ≈ CSS 显示 15.5px），位置略上移给名字留空间
-    const starY = h*0.36;
-    drawShape(mx,w/2,starY,31,color,prof.shape||'triangle',0,alpha);
-    // 好友名画在星球正下方、水平居中（直接画进 canvas，位置绝对可控）
+    // 星球缩小到约 50px 区块内：半径 20，居中偏上给名字留空间
+    const r=20, starY=h*0.38;
+    // 光晕倍数收小，使整个 halo 落在画布内自然渐隐（边缘柔和，不硬裁）
+    drawShape(mx,w/2,starY,r,color,prof.shape||'triangle',0,alpha,1.9,strHash(name));
+    // 好友名画在星球正下方、水平居中
     const label=(profiles[name]&&profiles[name].nickname)||name||'';
-    mx.font='20px Arial'; mx.textAlign='center'; mx.textBaseline='middle';
+    mx.font='16px Arial'; mx.textAlign='center'; mx.textBaseline='middle';
     mx.fillStyle=`rgba(210,216,226,${offline?.7:.9})`;
-    mx.shadowColor='rgba(0,0,0,.85)'; mx.shadowBlur=4;
-    // 过长则截断
+    mx.shadowColor='rgba(0,0,0,.85)'; mx.shadowBlur=3;
     let txt=label;
     while(mx.measureText(txt).width > w-6 && txt.length>1) txt=txt.slice(0,-1);
     if(txt!==label) txt=txt.slice(0,-1)+'…';
-    mx.fillText(txt,w/2,starY+31+14);
+    mx.fillText(txt,w/2,starY+r+9);
     mx.shadowBlur=0; mx.textAlign='left'; mx.textBaseline='alphabetic';
   }
   // 重新渲染所有缩略星球
@@ -1724,13 +2061,13 @@
     miniDock.classList.remove('hidden');
     // 停靠在"好友"按钮右侧、平行对齐
     const btn=document.getElementById('msgBtn').getBoundingClientRect();
-    const dw=miniStars.length*64;
+    const dw=miniStars.length*50+Math.max(0,miniStars.length-1)*8;
     miniDock.style.left=Math.min(W-dw-12, btn.right+12)+'px';
     miniDock.style.top=Math.max(8,(btn.top+btn.height/2)-24)+'px';
     miniStars.forEach((name,i)=>{
       const el=document.createElement('div'); el.className='mini-item';
       el.style.animationDelay=(-i*1.3)+'s';
-      const cv=document.createElement('canvas'); cv.width=128; cv.height=112;
+      const cv=document.createElement('canvas'); cv.width=100; cv.height=100;
       const un=unreadBy[name]||0;
       const ub=document.createElement('div'); ub.className='mini-unread'+(un?'':' hidden'); ub.textContent=un;
       el.appendChild(cv); el.appendChild(ub);
@@ -1799,6 +2136,89 @@
   }
   document.getElementById('chatSend').onclick=send;
   chatInput.addEventListener('keydown',e=>{ if(e.key==='Enter') send(); });
+
+  /* ---------- 表情包 ---------- */
+  const EMOJI_PACKS = {
+    '笑脸': ['😀','😃','😄','😁','😆','😅','😂','🤣','😊','😇','🙂','🙃','😉','😌','😍','🥰','😘','😗','😙','😚','😋','😛','😝','😜','🤪','🤨','🧐','🤓','😎','🥳','😏','😒','😞','😔','😟','😕','🙁','😣','😖','😫','😩','🥺','😢','😭','😤','😠','😡','🤬','🤯','😳','🥵','🥶','😱','😨','😰','😥','😓','🤗','🤔','🤭','🤫','🤥','😶','😐','😑','😬','🙄','😯','😦','😧','😮','😲','🥱','😴','🤤','😪','😵','🤐','🥴','🤢','🤮','🤧','😷','🤒','🤕'],
+    '手势': ['👍','👎','👌','🤌','🤏','✌','🤞','🤟','🤘','🤙','👈','👉','👆','👇','☝','✋','🤚','🖐','🖖','👋','🤝','🙏','✊','👊','🤛','🤜','👏','🙌','👐','🤲','🤳','💪','🦾','👀','🧠','🫶'],
+    '爱心': ['❤','🧡','💛','💚','💙','💜','🖤','🤍','🤎','💔','❣','💕','💞','💓','💗','💖','💘','💝','💟','♥','💢','💥','💫','💦','💨','🕳','💣','💬','💭','🗯'],
+    '自然': ['🌙','⭐','🌟','✨','⚡','🔥','🌈','☀','🌤','⛅','☁','🌧','⛈','🌸','🌺','🌻','🌼','🌷','🍀','🌿','🍃','🍁','🍂','🌊','🌌','🌠','🌍','🌕','🌛','💫'],
+    '食物': ['🍎','🍐','🍊','🍋','🍌','🍉','🍇','🍓','🫐','🍑','🥭','🍍','🥥','🥝','🍅','🥑','🌽','🥕','🍞','🧀','🍕','🍔','🍟','🌮','🍣','🍜','🍰','🎂','🍫','☕','🍵','🍺','🥂','🍷'],
+    '物品': ['💎','🔮','🎁','🎉','🎊','🎈','🏆','🥇','🎵','🎶','🎮','🎲','🕹','📷','📱','💻','⌨','🖱','💡','🔦','🕯','🗝','🔑','📌','📎','✂','📝','📚','✉','📦','⏰','⌛','🧭','🚀','🛸']
+  };
+  const emojiPanel=document.getElementById('emojiPanel');
+  const emojiGrid=document.createElement('div'); emojiGrid.className='emoji-grid';
+  const emojiTabs=document.createElement('div'); emojiTabs.className='emoji-tabs';
+  emojiPanel.appendChild(emojiTabs); emojiPanel.appendChild(emojiGrid);
+  function renderEmojiPack(cat){
+    emojiTabs.innerHTML='';
+    Object.keys(EMOJI_PACKS).forEach(k=>{
+      const b=document.createElement('button'); b.textContent=k;
+      if(k===cat) b.classList.add('on');
+      b.onclick=()=>renderEmojiPack(k);
+      emojiTabs.appendChild(b);
+    });
+    emojiGrid.innerHTML='';
+    EMOJI_PACKS[cat].forEach(e=>{
+      const s=document.createElement('span'); s.textContent=e; s.title=e;
+      s.onclick=()=>{
+        // 插入到输入框光标处
+        const start=chatInput.selectionStart, end=chatInput.selectionEnd;
+        chatInput.value=chatInput.value.slice(0,start)+e+chatInput.value.slice(end);
+        const pos=start+e.length;
+        chatInput.focus(); chatInput.setSelectionRange(pos,pos);
+      };
+      emojiGrid.appendChild(s);
+    });
+  }
+  renderEmojiPack('笑脸');
+  document.getElementById('emojiBtn').onclick=(e)=>{
+    e.stopPropagation();
+    emojiPanel.classList.toggle('hidden');
+  };
+  // 点面板外部关闭
+  document.addEventListener('mousedown',e=>{
+    if(emojiPanel.classList.contains('hidden')) return;
+    if(emojiPanel.contains(e.target) || e.target.closest('#emojiBtn')) return;
+    emojiPanel.classList.add('hidden');
+  });
+
+  // 自我介绍输入框的表情面板
+  const bioEmojiPanel=document.getElementById('bioEmojiPanel');
+  const bioInput=document.getElementById('profileBio');
+  const bioGrid=document.createElement('div'); bioGrid.className='emoji-grid';
+  const bioTabs=document.createElement('div'); bioTabs.className='emoji-tabs';
+  bioEmojiPanel.appendChild(bioTabs); bioEmojiPanel.appendChild(bioGrid);
+  function renderBioEmoji(cat){
+    bioTabs.innerHTML='';
+    Object.keys(EMOJI_PACKS).forEach(k=>{
+      const b=document.createElement('button'); b.textContent=k;
+      if(k===cat) b.classList.add('on');
+      b.onclick=()=>renderBioEmoji(k);
+      bioTabs.appendChild(b);
+    });
+    bioGrid.innerHTML='';
+    EMOJI_PACKS[cat].forEach(e=>{
+      const s=document.createElement('span'); s.textContent=e; s.title=e;
+      s.onclick=()=>{
+        const start=bioInput.selectionStart, end=bioInput.selectionEnd;
+        bioInput.value=bioInput.value.slice(0,start)+e+bioInput.value.slice(end);
+        const pos=start+e.length;
+        bioInput.focus(); bioInput.setSelectionRange(pos,pos);
+      };
+      bioGrid.appendChild(s);
+    });
+  }
+  renderBioEmoji('笑脸');
+  document.getElementById('bioEmojiBtn').onclick=(e)=>{
+    e.stopPropagation();
+    bioEmojiPanel.classList.toggle('hidden');
+  };
+  document.addEventListener('mousedown',e=>{
+    if(bioEmojiPanel.classList.contains('hidden')) return;
+    if(bioEmojiPanel.contains(e.target) || e.target.closest('#bioEmojiBtn')) return;
+    bioEmojiPanel.classList.add('hidden');
+  });
 
   /* ---------- 好友面板设置：在线状态 + 自动回复（右下角⚙，无框） ---------- */
   const panelSettings=document.getElementById('panelSettings');
@@ -1897,7 +2317,7 @@
       focusMe(true);
       document.getElementById('profileNick').value=myNickname||currentUser||'';
       document.getElementById('profileBio').value=myBio||'';
-    } else restoreView();
+    } else { restoreView(); if(typeof bioEmojiPanel!=='undefined') bioEmojiPanel.classList.add('hidden'); }
     settingsPanel.classList.toggle('hidden');
     settingsOpen=!settingsPanel.classList.contains('hidden');
   };
@@ -1954,7 +2374,7 @@
       hctx.setTransform(DPR,0,0,DPR,0,0);
       hctx.clearRect(0,0,w,h);
       const tt=performance.now()/1000;
-      drawShape(hctx,w/2,h/2-18,20,myColor,myShape,tt*.7,1);
+      drawShape(hctx,w/2,h/2-18,20,myColor,myShape,tt*.7,1,undefined,20261202);
     }
     requestAnimationFrame(holoLoop);
   }
@@ -1962,6 +2382,7 @@
   document.addEventListener('mousedown', e=>{
     if(e.target.tagName==='INPUT') return;
     if(e.target.closest('#settingsBtn')||e.target.closest('#msgBtn')||e.target.closest('#meBtn')) return;
+    if(e.target.closest('#bioEmojiPanel')||e.target.closest('#bioEmojiBtn')) return; // 表情浮层独立，点它不关设置框
     // chatWin 不在名单里：对话框只能点右上角 × 关闭
     const ids=['loginModal','registerModal','forgotModal','starCard','msgPanel','settingsPanel','searchResult','confirmBox'];
     const boxes=ids.map(id=>document.getElementById(id)).filter(Boolean);
@@ -1969,6 +2390,7 @@
     const settingsWasOpen=!document.getElementById('settingsPanel').classList.contains('hidden');
     boxes.forEach(b=>b.classList.add('hidden'));
     if(settingsWasOpen) restoreView();
+    if(typeof bioEmojiPanel!=='undefined') bioEmojiPanel.classList.add('hidden');
     settingsOpen=false;
   });
 
@@ -1985,6 +2407,13 @@
   const exploreGuide=document.getElementById('exploreGuide');
   /* ---------- 版本历史（每次更新在此追加一条） ---------- */
   const VERSION_HISTORY = [
+    { v:'1.7.0', d:'2026-12-02', items:[
+      '所有星球和形状改为参考图软3D黏土画风：左上高光、右下压暗、表面陨石坑、绒面质感、柔和发光',
+      '陨石坑与球面纹理随画面旋转和自转实时改变角度（正面圆、边缘扁、背面隐藏）',
+      '11 种形状保留各自特征：篮球线、足球五边形、网球弧线、奶酪孔、立体尖刺、花瓣等',
+      '好友连线改为极细金属银丝，带沿丝游走的微小反光点',
+      '修复简介表情按钮点击无反应、输入框边框丢失、表情按钮风格不统一'
+    ] },
     { v:'1.6.5', d:'2026-12-02', items:['恢复缩略对话星球的原大小，仅将名字调整到星球下方居中'] },
     { v:'1.6.4', d:'2026-12-02', items:['缩略对话星球的名字直接绘制在星球下方，确保居中对齐'] },
     { v:'1.6.3', d:'2026-12-02', items:['缩小对话星球的名字改到星球正下方并居中对齐'] },
