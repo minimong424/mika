@@ -231,7 +231,7 @@
   }
   .mini-item{
     position:relative;
-    display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;
+    display:flex;flex-direction:column;align-items:center;gap:6px;cursor:pointer;
     animation:miniFloat 8s ease-in-out infinite alternate;
   }
   .mini-item .mini-unread{
@@ -247,7 +247,8 @@
   }
   .mini-item:hover canvas{width:42px;height:42px;filter:drop-shadow(0 0 10px rgba(246,217,138,.8))}
   .mini-item .pname{
-    font-size:10px;color:var(--txt);max-width:64px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+    font-size:10px;color:var(--txt);max-width:64px;width:44px;text-align:center;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
     opacity:.55;transition:opacity .2s;text-shadow:0 1px 4px rgba(0,0,0,.8);pointer-events:none;
   }
   .mini-item:hover .pname{opacity:1}
@@ -409,7 +410,7 @@
 <body>
 <canvas id="sky"></canvas>
 
-<div class="version-badge" id="versionBadge" title="点击查看版本历史">Mika v1.6.2</div>
+<div class="version-badge" id="versionBadge" title="点击查看版本历史">Mika v1.6.3</div>
 <div class="panel version-panel hidden" id="versionPanel">
   <div class="vp-title">版本历史</div>
   <div id="versionList"></div>
@@ -1705,9 +1706,9 @@
     const offline = st==='offline' || st==='hidden';
     const color = offline ? '#8a9099' : (prof.color||'#ffe6a8');
     const alpha = offline ? .72 : 1;
-    const r=canvas.width/2 - 2;
+    const r=13;
     mx.clearRect(0,0,canvas.width,canvas.height);
-    drawShape(mx,canvas.width/2,canvas.height/2,r,color,prof.shape||'triangle',0,alpha);
+    drawShape(mx,canvas.width/2,canvas.height/2-2,r,color,prof.shape||'triangle',0,alpha);
   }
   // 重新渲染所有缩略星球
   function renderMiniStars(){
@@ -1978,6 +1979,7 @@
   const exploreGuide=document.getElementById('exploreGuide');
   /* ---------- 版本历史（每次更新在此追加一条） ---------- */
   const VERSION_HISTORY = [
+    { v:'1.6.3', d:'2026-12-02', items:['缩小对话星球的名字改到星球正下方并居中对齐'] },
     { v:'1.6.2', d:'2026-12-02', items:['删除好友确认框的悬浮提示改为纯文字并移到按钮下方，不再与标题重叠'] },
     { v:'1.6.1', d:'2026-12-02', items:['新增左上角版本号与版本历史，每次更新自动记录','修复右键对话星球不显示「关闭对话」的问题'] },
     { v:'1.6.0', d:'2026-12-02', items:['消息红点改到对话星球右上角，好友按钮只提示未生成星球的消息','聊天窗标题显示好友实时在线状态','设置移到好友列表右下角⚙：在线状态、自动回复开关与自定义话语','好友列表「留言」改为「对话」，聊天窗按钮改为「发送」','好友列表状态点只在名字右边显示'] },
