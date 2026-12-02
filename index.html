@@ -1102,8 +1102,10 @@
     if(s.isMe) return { name: (loggedIn&&myNickname)?myNickname:s.name, bio: (loggedIn&&myBio)?myBio:s.bio };
     const owner=starOwnerName(s);
     if(owner && profiles[owner]) return { name: profiles[owner].nickname||owner, bio: profiles[owner].bio||'' };
-    if(s.name) return { name: s.name, bio: s.bio }; // 虚拟星
-    return { name: '一颗无主的星星', bio: '等待被你选中，成为自己的星球' }; // 背景星
+    // 已登录用户看无主星：仅显示"一颗无主的星星"，不再引导注册
+    if(loggedIn) return { name: '一颗无主的星星', bio: '' };
+    if(s.name) return { name: s.name, bio: s.bio }; // 游客看虚拟星
+    return { name: '一颗无主的星星', bio: '等待被你选中，成为自己的星球' }; // 游客看背景星
   }
   function hoverStar(mx,my){
     if(!document.getElementById('starCard').classList.contains('hidden')) return;
@@ -1263,7 +1265,7 @@
     document.getElementById('scBio').textContent = disp.bio;
     // 无主星：只显示"是否作为自己的星球"；已认领星：显示加好友；自己的星：都不显示
     const isSelf=s.isMe || (loggedIn && owner===currentUser);
-    const claimable = !s.isMe && !owner && !!s.starKey;
+    const claimable = !loggedIn && !s.isMe && !owner && !!s.starKey; // 仅游客可认领；已登录用户不再询问是否注册
     const addRow=document.getElementById('scAdd').parentElement;
     addRow.style.display = (owner && !isSelf) ? '' : 'none'; // 仅已认领且非自己才显示加好友
     document.getElementById('scAdd').textContent = friends.includes(owner||s.name) ? '已加为好友' : '申请添加';
