@@ -330,6 +330,25 @@
     position:fixed;left:24px;bottom:24px;z-index:10;
     font-size:11px;color:rgba(178,184,194,.26);line-height:1.9;user-select:none;
   }
+  /* 左上角版本号 + 版本历史 */
+  .version-badge{
+    position:fixed;left:24px;top:22px;z-index:22;
+    font-size:12px;color:var(--txt-dim);letter-spacing:.04em;cursor:pointer;user-select:none;
+    padding:4px 8px;border:1px solid transparent;border-radius:var(--radius);
+    transition:color .2s,border-color .2s;
+  }
+  .version-badge:hover{color:var(--txt);border-color:var(--line)}
+  .version-panel{
+    position:fixed;left:24px;top:54px;z-index:44;width:340px;max-height:calc(100vh - 100px);
+    overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:14px;
+  }
+  .version-panel .vp-title{font-size:13px;color:var(--txt);letter-spacing:.05em}
+  .version-panel .vp-item{border-left:1px solid var(--line);padding-left:12px}
+  .version-panel .vp-ver{font-size:12px;color:var(--txt)}
+  .version-panel .vp-date{font-size:10px;color:var(--txt-dim);margin-left:8px}
+  .version-panel .vp-list{font-size:11px;color:var(--txt-dim);line-height:1.7;margin-top:5px}
+  .version-panel .vp-list div{padding-left:10px;position:relative}
+  .version-panel .vp-list div:before{content:'';position:absolute;left:0;top:8px;width:3px;height:3px;border-radius:50%;background:rgba(178,184,194,.5)}
   /* 设置入口 */
   .settings-btn{
     position:fixed;right:28px;bottom:26px;z-index:22;
@@ -390,6 +409,12 @@
 </head>
 <body>
 <canvas id="sky"></canvas>
+
+<div class="version-badge" id="versionBadge" title="点击查看版本历史">Mika v1.6.0</div>
+<div class="panel version-panel hidden" id="versionPanel">
+  <div class="vp-title">版本历史</div>
+  <div id="versionList"></div>
+</div>
 
 <div class="hint">左键拖动 · 平移星空<br>按住滚轮 · 旋转星域<br>滚轮滚动 · 缩放空间</div>
 
@@ -1952,6 +1977,31 @@
 
   // 游客探索引导：每30秒渐显"选择一颗自己的星星"，停几秒后渐隐（登录后不再提示）
   const exploreGuide=document.getElementById('exploreGuide');
+  /* ---------- 版本历史（每次更新在此追加一条） ---------- */
+  const VERSION_HISTORY = [
+    { v:'1.6.1', d:'2026-12-02', items:['新增左上角版本号与版本历史，每次更新自动记录','修复右键对话星球不显示「关闭对话」的问题'] },
+    { v:'1.6.0', d:'2026-12-02', items:['消息红点改到对话星球右上角，好友按钮只提示未生成星球的消息','聊天窗标题显示好友实时在线状态','设置移到好友列表右下角⚙：在线状态、自动回复开关与自定义话语','好友列表「留言」改为「对话」，聊天窗按钮改为「发送」','好友列表状态点只在名字右边显示'] },
+    { v:'1.5.1', d:'2026-12-02', items:['收到消息立即在好友按钮右侧生成该对话的星球'] },
+    { v:'1.5.0', d:'2026-12-02', items:['退出登录自动关闭所有对话框与缩小的星球','好友列表状态点颜色修复（在线绿、忙碌黄、离线灰、隐身白）','已登录用户看无主星仅显示「一颗无主的星星」，不再询问注册'] },
+    { v:'1.4.0', d:'2026-12-02', items:['所有星星（含背景星）都可被选择注册，认领归属刷新后稳定','未认领星卡片只显示认领选项，已认领星显示加好友','服务端口改为 80 / 443，移除 3000','修复登录密码不同步问题'] },
+    { v:'1.3.0', d:'2026-12-02', items:['加好友后自己星旁出现好友星群（好友设置的形状/颜色，实时同步）','消息自动置顶、好友显示未读红点、点开清零','在线状态与好友列表联动，隐身对好友显示离线','好友列表头像（后按反馈移除）'] },
+    { v:'1.2.0', d:'2026-12-01', items:['好友申请流程：通过/拒绝后才可对话，去掉 AI 自动对话','聊天窗可拖动、拖到底部缩成星球，右键星球关闭','对话实时轮询，删除好友需二次确认','后端存储账号、好友、消息，支持注册查重'] },
+    { v:'1.1.0', d:'2026-12-01', items:['账号密码注册登录，移除手机号验证码','昵称与一句话自我介绍，可实时修改保存','七种星球形状 + 手动调色 + 全息预览','侧视星带发光、立体星团、流星'] },
+    { v:'1.0.0', d:'2026-12-01', items:['沉浸式星空社交网站上线','访客增星、左键平移、中键旋转、滚轮缩放','每颗星的独立外观设置（形状/颜色/类型）'] }
+  ];
+  (function initVersion(){
+    const badge=document.getElementById('versionBadge');
+    const panel=document.getElementById('versionPanel');
+    const list=document.getElementById('versionList');
+    if(badge && VERSION_HISTORY.length) badge.textContent='Mika v'+VERSION_HISTORY[0].v;
+    if(list){
+      list.innerHTML=VERSION_HISTORY.map(r=>
+        `<div class="vp-item"><div><span class="vp-ver">v${r.v}</span><span class="vp-date">${r.d}</span></div><div class="vp-list">${r.items.map(i=>`<div>${i}</div>`).join('')}</div></div>`
+      ).join('');
+    }
+    if(badge&&panel) badge.onclick=()=>panel.classList.toggle('hidden');
+  })();
+
   function guideLoop(){
     if(!loggedIn){
       exploreGuide.classList.add('show');
