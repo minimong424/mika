@@ -242,16 +242,10 @@
   }
   .mini-item .mini-unread.hidden{display:none}
   .mini-item canvas{
-    width:34px;height:34px;display:block;
+    width:44px;height:56px;display:block;
     filter:drop-shadow(0 0 6px rgba(246,217,138,.45));transition:width .2s,height .2s;
   }
-  .mini-item:hover canvas{width:42px;height:42px;filter:drop-shadow(0 0 10px rgba(246,217,138,.8))}
-  .mini-item .pname{
-    font-size:10px;color:var(--txt);max-width:64px;width:44px;text-align:center;
-    overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
-    opacity:.55;transition:opacity .2s;text-shadow:0 1px 4px rgba(0,0,0,.8);pointer-events:none;
-  }
-  .mini-item:hover .pname{opacity:1}
+  .mini-item:hover canvas{width:52px;height:66px;filter:drop-shadow(0 0 10px rgba(246,217,138,.8))}
   @keyframes miniFloat{
     0%  {transform:translateY(0)}
     50% {transform:translateY(-4px)}
@@ -410,7 +404,7 @@
 <body>
 <canvas id="sky"></canvas>
 
-<div class="version-badge" id="versionBadge" title="点击查看版本历史">Mika v1.6.3</div>
+<div class="version-badge" id="versionBadge" title="点击查看版本历史">Mika v1.6.4</div>
 <div class="panel version-panel hidden" id="versionPanel">
   <div class="vp-title">版本历史</div>
   <div id="versionList"></div>
@@ -1706,9 +1700,21 @@
     const offline = st==='offline' || st==='hidden';
     const color = offline ? '#8a9099' : (prof.color||'#ffe6a8');
     const alpha = offline ? .72 : 1;
-    const r=13;
-    mx.clearRect(0,0,canvas.width,canvas.height);
-    drawShape(mx,canvas.width/2,canvas.height/2-2,r,color,prof.shape||'triangle',0,alpha);
+    const w=canvas.width, h=canvas.height;
+    mx.clearRect(0,0,w,h);
+    // 星球画在上半部
+    drawShape(mx,w/2,h*0.32,13,color,prof.shape||'triangle',0,alpha);
+    // 好友名画在星球正下方、水平居中（直接画进 canvas，位置绝对可控）
+    const label=(profiles[name]&&profiles[name].nickname)||name||'';
+    mx.font='11px Arial'; mx.textAlign='center'; mx.textBaseline='middle';
+    mx.fillStyle=`rgba(210,216,226,${offline?.7:.9})`;
+    mx.shadowColor='rgba(0,0,0,.85)'; mx.shadowBlur=4;
+    // 过长则截断
+    let txt=label;
+    while(mx.measureText(txt).width > w-6 && txt.length>1) txt=txt.slice(0,-1);
+    if(txt!==label) txt=txt.slice(0,-1)+'…';
+    mx.fillText(txt,w/2,h*0.76);
+    mx.shadowBlur=0; mx.textAlign='left'; mx.textBaseline='alphabetic';
   }
   // 重新渲染所有缩略星球
   function renderMiniStars(){
@@ -1723,11 +1729,10 @@
     miniStars.forEach((name,i)=>{
       const el=document.createElement('div'); el.className='mini-item';
       el.style.animationDelay=(-i*1.3)+'s';
-      const cv=document.createElement('canvas'); cv.width=44; cv.height=44;
-      const nm=document.createElement('div'); nm.className='pname'; nm.textContent=displayName(name);
+      const cv=document.createElement('canvas'); cv.width=88; cv.height=112;
       const un=unreadBy[name]||0;
       const ub=document.createElement('div'); ub.className='mini-unread'+(un?'':' hidden'); ub.textContent=un;
-      el.appendChild(cv); el.appendChild(nm); el.appendChild(ub);
+      el.appendChild(cv); el.appendChild(ub);
       // 左键：打开该好友对话
       el.addEventListener('click',e=>{ e.stopPropagation(); openChat(name); });
       // 右键：关闭选项
@@ -1979,6 +1984,7 @@
   const exploreGuide=document.getElementById('exploreGuide');
   /* ---------- 版本历史（每次更新在此追加一条） ---------- */
   const VERSION_HISTORY = [
+    { v:'1.6.4', d:'2026-12-02', items:['缩略对话星球的名字直接绘制在星球下方，确保居中对齐'] },
     { v:'1.6.3', d:'2026-12-02', items:['缩小对话星球的名字改到星球正下方并居中对齐'] },
     { v:'1.6.2', d:'2026-12-02', items:['删除好友确认框的悬浮提示改为纯文字并移到按钮下方，不再与标题重叠'] },
     { v:'1.6.1', d:'2026-12-02', items:['新增左上角版本号与版本历史，每次更新自动记录','修复右键对话星球不显示「关闭对话」的问题'] },
