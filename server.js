@@ -8,11 +8,12 @@ const DATA_DIR = process.env.DATA_DIR || __dirname;
 const DATA_FILE = path.join(DATA_DIR, 'data.json');
 try { if (DATA_DIR !== __dirname && !fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true }); } catch (e) {}
 
-let db = { users: {}, friends: {}, requests: [], messages: [] };
+let db = { users: {}, friends: {}, requests: [], messages: [], starOwners: {} };
 try {
   db = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
   db.requests = db.requests || [];
   db.messages = db.messages || [];
+  db.starOwners = db.starOwners || {};
   for (const k of Object.keys(db.users || {})) {
     if (!db.users[k].status) db.users[k].status = 'online';
     if (db.users[k].autoReply === undefined) db.users[k].autoReply = false;
@@ -71,13 +72,17 @@ const server = http.createServer(async (req, res) => {
       const pwd = String(b.password || '').trim();
       const nickname = String(b.nickname || '').trim() || name;
       const bio = String(b.bio || '').trim();
+      const starKey = String(b.starKey || '').trim();
       if (!name || !pwd) return send(res, 400, { ok: false, msg: '账号密码不能为空' });
       if (db.users[name]) return send(res, 400, { ok: false, msg: '用户名已存在，请修改' });
+      // 若指定星球已被认领则拒绝
+      if (starKey && db.starOwners[starKey]) return send(res, 400, { ok: false, msg: '这颗星星已经被选择了' });
       const salt = crypto.randomBytes(8).toString('hex');
-      db.users[name] = { salt, hash: hashPwd(pwd, salt), nickname, bio, status: 'online', autoReply: false, shape: 'triangle', color: '#f8e4bc', starType: 'twinkle' };
+      db.users[name] = { salt, hash: hashPwd(pwd, salt), nickname, bio, status: 'online', autoReply: false, shape: 'triangle', color: '#f8e4bc', starType: 'twinkle', starKey: starKey || '' };
       db.friends[name] = [name]; // 自己一开始就在好友列表里
+      if (starKey) db.starOwners[starKey] = name;
       save();
-      return send(res, 200, { ok: true, username: name, nickname, bio });
+      return send(res, 200, { ok: true, username: name, nickname, bio, starKey });
     }
 
     // 登录
@@ -160,6 +165,7 @@ const server = http.createServer(async (req, res) => {
         profiles,
         statuses,
         self,
+        starOwners: db.starOwners || {},
         friends: name ? (db.friends[name] || []) : [],
         requests: name ? db.requests.filter(r => r.to === name && r.status === 'pending') : [],
         messages: db.messages.filter(m => !name || m.from === name || m.to === name)

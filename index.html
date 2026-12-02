@@ -122,8 +122,26 @@
   }
   .star-card .name{font-size:16px;letter-spacing:.05em}
   .star-card .bio{font-size:13px;color:var(--txt-dim);line-height:1.6}
-  .star-card .row{display:flex;gap:8px;margin-top:4px}
+  .star-card .row{display:flex;gap:8px;margin-top:4px;align-items:center}
   .star-card .row button{flex:1;height:32px;font-size:13px}
+  .star-card #scClaimRow{font-size:12px}
+  .star-card #scClaimRow button{flex:none;width:42px}
+  .star-claimed-tip{
+    position:fixed;z-index:70;left:50%;top:42%;transform:translate(-50%,-50%);
+    font-size:14px;color:rgba(220,225,235,.9);letter-spacing:.05em;
+    background:rgba(10,12,15,.6);border:1px solid var(--line);border-radius:4px;
+    padding:10px 18px;pointer-events:none;backdrop-filter:blur(6px);
+    opacity:0;transition:opacity .25s;
+  }
+  .star-claimed-tip.show{opacity:1}
+  /* 游客引导文字 */
+  .explore-guide{
+    position:fixed;z-index:20;left:50%;top:50%;transform:translate(-50%,-50%);
+    font-size:17px;letter-spacing:.14em;color:rgba(210,216,228,.75);
+    text-shadow:0 0 18px rgba(160,190,240,.25);pointer-events:none;user-select:none;
+    opacity:0;transition:opacity 1.6s ease;
+  }
+  .explore-guide.show{opacity:1}
 
   /* 消息面板 */
   .msg-panel{
@@ -401,11 +419,22 @@
 <div class="panel star-card hidden" id="starCard">
   <div class="name" id="scName"></div>
   <div class="bio" id="scBio"></div>
+  <div class="row" id="scClaimRow">
+    <div style="font-size:12px;color:var(--txt-dim);flex:1">选择这颗星作为自己的星球？</div>
+    <button class="primary-btn" id="scClaimYes">是</button>
+    <button class="primary-btn" id="scClaimNo">否</button>
+  </div>
   <div class="row">
     <button class="primary-btn" id="scAdd">申请添加</button>
     <button class="primary-btn" id="scClose">关闭</button>
   </div>
 </div>
+
+<!-- 星球被选择提示（点击已选星球时） -->
+<div class="star-claimed-tip" id="claimedTip">这颗星星已经被选择了</div>
+
+<!-- 游客探索引导 -->
+<div class="explore-guide" id="exploreGuide">选择一颗自己的星星</div>
 
 <!-- 底部 -->
 <div class="bottom-bar">
@@ -539,30 +568,42 @@
 
   let stars = [];
   let uid = 1;
-  function makeStar(user, idx){
-    const theta=Math.random()*Math.PI*2;
-    const phi=Math.acos(2*Math.random()-1);
-    const rr=Math.pow(Math.random(),.75)*3800;
+  let starOwners = {}; // starKey -> username（需在 draw 之前声明，避免 TDZ）
+  let profiles = {}; // username -> {nickname, bio, shape, color}
+  let statuses = {}; // username -> {status, autoReply}
+  function starOwnerName(s){ return s && s.starKey ? starOwners[s.starKey] : ''; }
+  // 基于索引的确定性随机，保证每次刷新星星坐标一致（认领归属才能稳定对应）
+  function seededRnd(seed){
+    let x = (seed>>>0) || 1;
+    return function(){ x = (Math.imul(x,1664525)+1013904223)>>>0; return x/4294967296; };
+  }
+  function makeStar(user, idx, key){
+    const rnd = seededRnd(idx*7919 + (user ? 1000003 : 17));
+    const theta=rnd()*Math.PI*2;
+    const phi=Math.acos(2*rnd()-1);
+    const rr=Math.pow(rnd(),.75)*3800;
     const wobble=1+.24*Math.sin(theta*3+phi*2)+.16*Math.cos(phi*4-theta);
     const s = {
       id: uid++,
+      starKey: key || '',
       x: rr*Math.sin(phi)*Math.cos(theta)*wobble*1.25,
       y: rr*Math.sin(phi)*Math.sin(theta)*wobble,
       z: rr*Math.cos(phi)*wobble*.9,
-      phase: Math.random()*Math.PI*2,
-      speed: .8 + Math.random()*1.8,
-      r: user ? 3.2 + Math.random()*1.6 : 1.1 + Math.random()*1.9,
-      c: palette[Math.floor(Math.random()*palette.length)],
+      phase: rnd()*Math.PI*2,
+      speed: .8 + rnd()*1.8,
+      r: user ? 3.2 + rnd()*1.6 : 1.1 + rnd()*1.9,
+      c: palette[Math.floor(rnd()*palette.length)],
       user: !!user
     };
     if(user){
       s.name = names[idx % names.length] + (idx >= names.length ? Math.floor(idx/names.length)+1 : '');
-      s.bio = bios[Math.floor(Math.random()*bios.length)];
+      s.bio = bios[Math.floor(rnd()*bios.length)];
     }
     return s;
   }
-  for(let i=0;i<900;i++) stars.push(makeStar(false,i));
-  for(let i=0;i<14;i++) stars.push(makeStar(true,i));
+  // 所有星星都有稳定 key，都可被认领（背景星 b*，虚拟星 s*）
+  for(let i=0;i<900;i++) stars.push(makeStar(false,i,'b'+i));
+  for(let i=0;i<14;i++) stars.push(makeStar(true,i,'s'+i));
 
   // 每位访客增加一颗星（localStorage 记录访问次数）
   let visits = 1;
@@ -867,6 +908,19 @@
         drawShape(ctx,p.x,p.y,Math.max(2.2,rr*1.25),myColor,myShape,t*.38,a);
         continue;
       }
+      // 被认领的星球：用主人的形状/颜色/类型绘制，实时同步
+      const owner=starOwnerName(s);
+      if(owner){
+        const prof=profiles[owner]||{};
+        const st=(statuses[owner]&&statuses[owner].status)||'online';
+        const off=st==='offline'||st==='hidden';
+        let a=alpha;
+        if(prof.starType==='steady') a=.96;
+        else if(prof.starType==='pulse') a=.55+.45*(.5+.5*Math.sin(t*1.6));
+        const ownColor = off ? '#8a9099' : (prof.color || '#ffe6a8');
+        drawShape(ctx,p.x,p.y,Math.max(3.5,r*2.2),ownColor,prof.shape||'triangle',t*.3,a);
+        continue;
+      }
       const col = s.c;
       const cr = Math.min(255,col[0]+18), cg = Math.min(255,col[1]+18), cb = Math.min(255,col[2]+18);
       const dr = Math.round(col[0]*.5), dg = Math.round(col[1]*.5), db = Math.round(col[2]*.52);
@@ -954,20 +1008,23 @@
 
     // 登录后在自己星星上方悬浮亮黄色倒三角（带呼吸浮动）
     if(showMeMarker){
-      const mp=project(visitor);
-      if(mp && mp.x>-30 && mp.x<W+30 && mp.y>-30 && mp.y<H+30){
-        const mr=Math.max(6, visitor.r*mp.k*1.6);
+      const drawMark=(star)=>{
+        const mp=project(star);
+        if(!mp || mp.x<-30 || mp.x>W+30 || mp.y<-30 || mp.y>H+30) return;
+        const mr=Math.max(6, star.r*mp.k*1.6);
         const float=Math.sin(t*2)*3;
         const ty=mp.y-mr-16+float;
         const hw=6, hh=11;
         ctx.fillStyle='rgba(255,214,64,.98)';
         ctx.shadowColor='rgba(255,214,64,.9)'; ctx.shadowBlur=14;
         ctx.beginPath();
-        ctx.moveTo(mp.x, ty+hh);
-        ctx.lineTo(mp.x-hw, ty);
-        ctx.lineTo(mp.x+hw, ty);
-        ctx.closePath(); ctx.fill();
-        ctx.shadowBlur=0;
+        ctx.moveTo(mp.x, ty+hh); ctx.lineTo(mp.x-hw, ty); ctx.lineTo(mp.x+hw, ty);
+        ctx.closePath(); ctx.fill(); ctx.shadowBlur=0;
+      };
+      drawMark(visitor);
+      // 自己也认领了一颗无主星 → 那颗也标记
+      if(loggedIn && currentUser){
+        for(const s of stars){ if(s.user && !s.isMe && starOwnerName(s)===currentUser){ drawMark(s); } }
       }
     }
     requestAnimationFrame(draw);
@@ -1030,21 +1087,30 @@
     checkDeep(); toast('已回到你的星域');
   };
   function hitUserStar(mx,my){
-    let best=null, bd=16;
+    let best=null, bd=14;
     for(const s of stars){
-      if(!s.user) continue;
+      if(!s.starKey && !s.isMe) continue; // 只命中可认领的星和自己的星
       const p = project(s); if(!p) continue;
+      const rad = s.isMe ? 18 : Math.max(12, Math.min(20, s.r*p.k*3));
       const d = Math.hypot(p.x-mx, p.y-my);
-      if(d < bd){ bd=d; best=s; }
+      if(d < Math.min(bd,rad)){ bd=d; best=s; }
     }
     return best;
   }
   const tip = document.getElementById('starTip');
+  function starDisplay(s){
+    if(s.isMe) return { name: (loggedIn&&myNickname)?myNickname:s.name, bio: (loggedIn&&myBio)?myBio:s.bio };
+    const owner=starOwnerName(s);
+    if(owner && profiles[owner]) return { name: profiles[owner].nickname||owner, bio: profiles[owner].bio||'' };
+    if(s.name) return { name: s.name, bio: s.bio }; // 虚拟星
+    return { name: '一颗无主的星星', bio: '等待被你选中，成为自己的星球' }; // 背景星
+  }
   function hoverStar(mx,my){
     if(!document.getElementById('starCard').classList.contains('hidden')) return;
     const s = hitUserStar(mx,my);
     if(s){
-      tip.innerHTML = `<div class="nm">${s.name}</div><div class="bio">${s.bio}</div>`;
+      const d=starDisplay(s);
+      tip.innerHTML = `<div class="nm">${d.name}</div><div class="bio">${d.bio}</div>`;
       tip.style.left = mx+'px'; tip.style.top = my+'px';
       tip.classList.remove('hidden');
     }else tip.classList.add('hidden');
@@ -1077,8 +1143,6 @@
     }catch(e){}
   }
   let registeredUsers = [];
-  let profiles = {}; // username -> {nickname, bio}
-  let statuses = {}; // username -> {status, autoReply}
   let unreadBy = {}; // username -> 未读消息数
   let msgOrder = []; // 最近有消息的好友顺序（置顶用）
   try{ unreadBy = JSON.parse(localStorage.getItem('sf_unread_'+(currentUser||''))||'{}')||{}; }catch(e){ unreadBy={}; }
@@ -1105,6 +1169,7 @@
     registeredUsers = r.users || [];
     profiles = r.profiles || {};
     statuses = r.statuses || {};
+    starOwners = r.starOwners || {};
     // 未登录时保留本地好友/聊天，不用空数据覆盖
     if(loggedIn){
       requests = r.requests || [];
@@ -1141,6 +1206,7 @@
     const r=await api('/api/state?user='+encodeURIComponent(currentUser));
     if(!r.ok) return;
     registeredUsers=r.users||[]; profiles=r.profiles||{}; statuses=r.statuses||{};
+    starOwners=r.starOwners||{};
     requests=r.requests||[];
     if(loggedIn) friends=r.friends||[];
     const msgs=r.messages||[];
@@ -1183,29 +1249,55 @@
   /* ---------- 星星卡片 ---------- */
   const card = document.getElementById('starCard');
   let cardStar = null;
+  function showClaimedTip(){
+    const el=document.getElementById('claimedTip');
+    el.classList.add('show');
+    clearTimeout(el._t);
+    el._t=setTimeout(()=>el.classList.remove('show'), 1000); // 显示一秒后渐隐
+  }
   function openStarCard(s,x,y){
     cardStar = s;
-    const dispName = s.isMe && myNickname ? myNickname : s.name;
-    const dispBio = s.isMe && myBio ? myBio : s.bio;
-    document.getElementById('scName').textContent = dispName;
-    document.getElementById('scBio').textContent = dispBio;
-    document.getElementById('scAdd').textContent = friends.includes(s.name) ? '已加为好友' : '申请添加';
+    const owner=starOwnerName(s);
+    const disp = starDisplay(s);
+    document.getElementById('scName').textContent = disp.name;
+    document.getElementById('scBio').textContent = disp.bio;
+    // 无主星：只显示"是否作为自己的星球"；已认领星：显示加好友；自己的星：都不显示
+    const isSelf=s.isMe || (loggedIn && owner===currentUser);
+    const claimable = !s.isMe && !owner && !!s.starKey;
+    const addRow=document.getElementById('scAdd').parentElement;
+    addRow.style.display = (owner && !isSelf) ? '' : 'none'; // 仅已认领且非自己才显示加好友
+    document.getElementById('scAdd').textContent = friends.includes(owner||s.name) ? '已加为好友' : '申请添加';
+    const claimRow=document.getElementById('scClaimRow');
+    claimRow.style.display = claimable ? 'flex' : 'none';
     card.style.left = Math.min(x+12, W-260)+'px';
-    card.style.top = Math.max(12, Math.min(y-40, H-190))+'px';
+    card.style.top = Math.max(12, Math.min(y-40, H-230))+'px';
     card.classList.remove('hidden');
     tip.classList.add('hidden');
+    // 已认领（非自己）→ 提示"这颗星星已经被选择了"
+    if(owner && !isSelf) showClaimedTip();
   }
   function hideStarCard(){ card.classList.add('hidden'); cardStar=null; }
   document.getElementById('scClose').onclick = hideStarCard;
+  // 选择无主星球 → 带 starKey 打开注册框
+  document.getElementById('scClaimYes').onclick = ()=>{
+    if(!cardStar) return;
+    pendingStarKey=cardStar.starKey;
+    hideStarCard(); closeAllModals();
+    document.getElementById('registerModal').classList.remove('hidden');
+    toast('选择好后完成注册，这颗星就是你的了');
+  };
+  document.getElementById('scClaimNo').onclick = hideStarCard;
   document.getElementById('scAdd').onclick = async ()=>{
     if(!cardStar) return;
     if(!loggedIn){ toast('登录后才能加好友'); return; }
-    if(cardStar.name===visitor.name){ toast('不能添加自己为好友'); return; }
-    if(friends.includes(cardStar.name)){ toast('已经是好友了'); return; }
-    const r=await api('/api/friend/request',{method:'POST',body:JSON.stringify({user:currentUser,friend:cardStar.name})});
+    const owner=starOwnerName(cardStar);
+    const target=owner||cardStar.name;
+    if(target===currentUser){ toast('不能添加自己为好友'); return; }
+    if(friends.includes(target)){ toast('已经是好友了'); return; }
+    const r=await api('/api/friend/request',{method:'POST',body:JSON.stringify({user:currentUser,friend:target})});
     if(!r.ok){ toast(r.msg||'发送失败'); return; }
     document.getElementById('scAdd').textContent = '已发送申请';
-    toast('已发送好友申请给 ' + cardStar.name);
+    toast('已发送好友申请给 ' + target);
     setTimeout(()=>hideStarCard(), 600);
   };
 
@@ -1261,15 +1353,19 @@
     if(r.ok && r.exists){ nameAvailable=false; regUserTip.textContent='用户名已存在，请修改'; regUserTip.style.color='#e08a8a'; }
     else { nameAvailable=true; regUserTip.textContent='用户名可用'; regUserTip.style.color='#9ec79e'; }
   });
+  let pendingStarKey='';
   document.getElementById('regSubmit').onclick = async ()=>{
     const u=document.getElementById('regUser').value.trim();
     const p=document.getElementById('regPwd').value.trim();
     if(!u||!p){ toast('请填写用户名和密码'); return; }
     const chk=await api('/api/checkname?username='+encodeURIComponent(u));
     if(chk.ok && chk.exists){ nameAvailable=false; regUserTip.textContent='用户名已存在，请修改'; regUserTip.style.color='#e08a8a'; toast('用户名已存在，请修改'); return; }
-    const r=await api('/api/register',{method:'POST',body:JSON.stringify({username:u,password:p,nickname:u,bio:''})});
+    const r=await api('/api/register',{method:'POST',body:JSON.stringify({username:u,password:p,nickname:u,bio:'',starKey:pendingStarKey})});
     if(!r.ok){ toast(r.msg||'注册失败'); return; }
-    setLogged(true,u); captureHome(); closeAllModals(); toast('注册成功，欢迎来到星域'); await loadState();
+    setLogged(true,u); captureHome(); closeAllModals();
+    toast(pendingStarKey?'注册成功，这颗星已经是你的了':'注册成功，欢迎来到星域');
+    pendingStarKey='';
+    await loadState();
   };
   document.getElementById('forgotSubmit').onclick = ()=>{
     const u=document.getElementById('forgotUser').value.trim();
@@ -1355,16 +1451,14 @@
         const d=document.createElement('div'); d.className='msg-item';
         const isSelf=n===currentUser;
         const un=unreadBy[n]||0;
-        const cv=document.createElement('canvas'); cv.className='avatar'; cv.width=44; cv.height=44;
         const body=document.createElement('div'); body.className='mi-body';
         const whoRow=document.createElement('div'); whoRow.className='who-row';
         whoRow.innerHTML=`<span class="who">${displayName(n)}${isSelf?'（我）':''}</span><span class="unread ${un?'':'hidden'}">${un}</span>`;
         const preview=document.createElement('div'); preview.className='preview';
         preview.innerHTML=isSelf?'这是你自己':statusDotHtml(n)+' 点击留言';
         body.appendChild(whoRow); body.appendChild(preview);
-        d.appendChild(cv); d.appendChild(body);
+        d.appendChild(body);
         if(!isSelf) d.appendChild(statusDotSpan(n));
-        drawAvatar(cv,n);
         if(!isSelf){
           d.onclick=()=>openChat(n);
           d.addEventListener('contextmenu',e=>{ e.preventDefault(); e.stopPropagation(); askRemoveFriend(n,e.clientX,e.clientY); });
@@ -1382,14 +1476,12 @@
         const arr=chats[n], last=arr[arr.length-1];
         const d=document.createElement('div'); d.className='msg-item';
         const un=unreadBy[n]||0;
-        const cv=document.createElement('canvas'); cv.className='avatar'; cv.width=44; cv.height=44;
         const body=document.createElement('div'); body.className='mi-body';
         const whoRow=document.createElement('div'); whoRow.className='who-row';
         whoRow.innerHTML=`<span class="who">${displayName(n)}</span><span class="unread ${un?'':'hidden'}">${un}</span>`;
         const preview=document.createElement('div'); preview.className='preview'; preview.textContent=last.text;
         body.appendChild(whoRow); body.appendChild(preview);
-        d.appendChild(cv); d.appendChild(body); d.appendChild(statusDotSpan(n));
-        drawAvatar(cv,n);
+        d.appendChild(body); d.appendChild(statusDotSpan(n));
         d.onclick=()=>openChat(n); msgList.appendChild(d);
       });
     }
@@ -1774,6 +1866,17 @@
   if(loggedIn && currentUser){ visitor.name=currentUser; showMeMarker=true; }
   loadMiniStars(); renderMiniStars();
   loadState(); // 未登录也加载用户列表，便于搜索加好友
+
+  // 游客探索引导：每30秒渐显"选择一颗自己的星星"，停几秒后渐隐（登录后不再提示）
+  const exploreGuide=document.getElementById('exploreGuide');
+  function guideLoop(){
+    if(!loggedIn){
+      exploreGuide.classList.add('show');
+      setTimeout(()=>{ exploreGuide.classList.remove('show'); }, 4200);
+    }
+    setTimeout(guideLoop, 30000);
+  }
+  setTimeout(guideLoop, 4000); // 首次进入 4 秒后提示
 })();
 </script>
 </body>
