@@ -1,9 +1,12 @@
 const http = require('http');
+const https = require('https');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-const PORT = process.env.PORT || 443;
+const HTTP_PORT = Number(process.env.HTTP_PORT || 80);
+const HTTPS_PORT = Number(process.env.HTTPS_PORT || 443);
+const CERT_DIR = process.env.CERT_DIR || path.join(__dirname, 'cert');
 const DATA_DIR = process.env.DATA_DIR || __dirname;
 const DATA_FILE = path.join(DATA_DIR, 'data.json');
 try { if (DATA_DIR !== __dirname && !fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true }); } catch (e) {}
@@ -53,7 +56,7 @@ const MIME = {
   '.json': 'application/json; charset=utf-8'
 };
 
-const server = http.createServer(async (req, res) => {
+const handler = async (req, res) => {
   if (req.method === 'OPTIONS') return send(res, 200, { ok: true });
   const u = new URL(req.url, 'http://localhost');
   const p = u.pathname;
@@ -257,6 +260,18 @@ const server = http.createServer(async (req, res) => {
   } catch (e) {
     send(res, 500, { ok: false, msg: String(e) });
   }
-});
+};
 
-server.listen(PORT, () => console.log('Starfield server running at http://localhost:' + PORT));
+// HTTP 80：直接服务（http://IP/）
+http.createServer(handler).listen(HTTP_PORT, () =>
+  console.log('HTTP listening on ' + HTTP_PORT));
+
+// HTTPS 443：用自签证书（https://IP/）
+try {
+  const key = fs.readFileSync(path.join(CERT_DIR, 'key.pem'));
+  const cert = fs.readFileSync(path.join(CERT_DIR, 'cert.pem'));
+  https.createServer({ key, cert }, handler).listen(HTTPS_PORT, () =>
+    console.log('HTTPS listening on ' + HTTPS_PORT));
+} catch (e) {
+  console.log('HTTPS disabled (no cert): ' + e.message);
+}
