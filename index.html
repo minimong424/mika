@@ -1230,6 +1230,8 @@
         recent.forEach(m=>{
           if(m.from===currentUser) return;
           const who=m.from;
+          // 有对话发生 → 立即在好友按钮右侧生成该对话的星球
+          ensureMiniStar(who);
           // 置顶：移到 msgOrder 最前
           msgOrder=msgOrder.filter(x=>x!==who); msgOrder.unshift(who);
           // 只有不在当前打开的会话时才计未读
@@ -1663,6 +1665,12 @@
       miniDock.appendChild(el);
       drawMiniStar(cv,name);
     });
+  }
+  // 有对话发生时：确保该好友的星球出现在好友右侧（去重、不关闭之前的）
+  function ensureMiniStar(name){
+    if(!name || name===currentUser) return;
+    if(!miniStars.includes(name)){ miniStars.push(name); saveMiniStars(); }
+    renderMiniStars();
   }
   // 把当前对话缩成星球（只去重，不关闭之前的）
   function minimizeChat(){
