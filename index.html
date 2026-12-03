@@ -160,6 +160,12 @@
     background:var(--panel-solid);border:1px solid var(--line);border-radius:var(--radius);
     backdrop-filter:blur(9px);box-shadow:0 8px 24px rgba(0,0,0,.4);
   }
+  .panel-settings-close{
+    position:absolute;top:8px;right:10px;z-index:5;
+    width:18px;height:18px;display:flex;align-items:center;justify-content:center;
+    color:var(--txt-dim);font-size:15px;line-height:1;cursor:pointer;border:none;background:none;
+  }
+  .panel-settings-close:hover{color:var(--txt)}
   .panel-settings .grp{display:flex;flex-direction:column;gap:6px}
   .panel-settings .grp>label{font-size:12px;color:var(--txt-dim)}
   .panel-settings .type-grid button{font-size:12px;display:flex;align-items:center;justify-content:center;gap:5px}
@@ -611,6 +617,7 @@
   <div class="list" id="msgList"></div>
   <div class="panel-settings-btn" id="panelSettingsBtn" title="在线状态与自动回复">⚙</div>
   <div class="panel-settings hidden" id="panelSettings">
+    <div class="panel-settings-close" id="panelSettingsClose" title="关闭设置">✕</div>
     <div class="grp"><label>在线状态</label><div class="type-grid" id="panelStatusGrid">
       <button data-status="offline"><span class="dot dot-offline"></span>离线</button>
       <button data-status="online" class="on"><span class="dot dot-online"></span>在线</button>
@@ -1043,7 +1050,7 @@
       const owner=starOwnerName(s);
       if(owner){
         const prof=profiles[owner]||{};
-        const st=(statuses[owner]&&statuses[owner].status)||'online';
+        const st=(statuses[owner]&&statuses[owner].status)||'offline';
         const off=st==='offline'||st==='hidden';
         let a=alpha;
         if(prof.starType==='steady') a=.96;
@@ -1123,7 +1130,7 @@
         const fp = project(fake);
         if(!fp || fp.x<-60 || fp.x>W+60 || fp.y<-60 || fp.y>H+60) return;
         const prof = profiles[name]||{};
-        const st = (statuses[name]&&statuses[name].status)||'online';
+        const st = (statuses[name]&&statuses[name].status)||'offline';
         const offline = st==='offline'||st==='hidden';
         const color = offline ? '#8a9099' : (prof.color||'#ffe6a8');
         const alpha = offline ? .65 : .95;
@@ -1343,7 +1350,7 @@
     if(!canvas) return;
     const mx=canvas.getContext('2d');
     const prof=profiles[name]||{};
-    const st=(statuses[name]&&statuses[name].status)||'online';
+    const st=(statuses[name]&&statuses[name].status)||'offline';
     const offline = st==='offline'||st==='hidden';
     const color = offline ? '#8a9099' : (prof.color||'#ffe6a8');
     const r=canvas.width/2-2;
@@ -1507,12 +1514,33 @@
     l.textContent = loggedIn ? currentUser : '登录';
     r.textContent = loggedIn ? '退出' : '注册';
   }
+  // 在线心跳：登录后每 5 秒静默报一次到，服务器据此判断在线/离线（无任何界面动画）
+  let heartbeatTimer=null;
+  async function sendHeartbeat(){
+    try{ await api('/api/heartbeat',{method:'POST',body:JSON.stringify({user:currentUser})}); }catch(e){}
+  }
+  function startHeartbeat(){
+    stopHeartbeat();
+    if(!loggedIn||!currentUser) return;
+    sendHeartbeat();
+    heartbeatTimer=setInterval(sendHeartbeat,5000);
+  }
+  function stopHeartbeat(){
+    if(heartbeatTimer){ clearInterval(heartbeatTimer); heartbeatTimer=null; }
+  }
+  async function notifyLogout(){
+    if(currentUser){ try{ await api('/api/logout',{method:'POST',body:JSON.stringify({user:currentUser})}); }catch(e){} }
+  }
+  // 页面关闭/刷新时也通知服务器，避免残留在线
+  window.addEventListener('beforeunload',()=>{ if(loggedIn&&currentUser){ try{ navigator.sendBeacon('/api/logout',JSON.stringify({user:currentUser})); }catch(e){} } });
   function setLogged(v,u){
+    if(!v && loggedIn && currentUser) notifyLogout(); // 登出：立即清除服务器在线标记
     loggedIn=v; currentUser=u||'';
     visitor.name = v && u ? u : ('访客 · ' + String(visits).padStart(3,'0'));
     showMeMarker = !!v;
     try{ localStorage.setItem('sf_logged',v?'1':'0'); localStorage.setItem('sf_user',currentUser); }catch(e){}
     updateAuthUI();
+    if(v) startHeartbeat(); else stopHeartbeat();
   }
   updateAuthUI();
   document.querySelectorAll('[data-close]').forEach(el=>el.onclick=closeAllModals);
@@ -1626,7 +1654,8 @@
     else rb.classList.add('hidden');
   }
   function statusDotHtml(username){
-    const st=(statuses[username]&&statuses[username].status)||'online';
+    // 状态由服务端按"在线性 + 用户偏好"计算好；无记录一律离线，不再默认在线
+    const st=(statuses[username]&&statuses[username].status)||'offline';
     const cls=st==='offline'?'dot-offline':st==='busy'?'dot-busy':st==='hidden'?'dot-hidden':'dot-online';
     const title=st==='offline'?'离线':st==='busy'?'忙碌':st==='hidden'?'隐身':'在线';
     return `<span class="dot ${cls}" title="${title}"></span>`;
@@ -1840,7 +1869,7 @@
     if(!canvas) return;
     const mx=canvas.getContext('2d');
     const prof=profiles[name]||{};
-    const st=(statuses[name]&&statuses[name].status)||'online';
+    const st=(statuses[name]&&statuses[name].status)||'offline';
     const offline = st==='offline' || st==='hidden';
     const color = offline ? '#8a9099' : (prof.color||'#ffe6a8');
     const alpha = offline ? .72 : 1;
@@ -2033,6 +2062,10 @@
     if(!loggedIn){ toast('登录后才能设置'); return; }
     panelSettings.classList.toggle('hidden');
   };
+  document.getElementById('panelSettingsClose').onclick=(e)=>{
+    e.stopPropagation();
+    panelSettings.classList.add('hidden');
+  };
   function updatePanelSettingsUI(){
     document.getElementById('panelAutoOn').classList.toggle('on', !!myAutoReply);
     document.getElementById('panelAutoOff').classList.toggle('on', !myAutoReply);
@@ -2048,9 +2081,13 @@
     myAutoReply=false; updatePanelSettingsUI();
   };
   document.querySelectorAll('#panelStatusGrid button').forEach(b=>{
-    b.onclick=()=>{
+    b.onclick=async ()=>{
       if(!loggedIn){ toast('登录后才能设置'); return; }
       myStatus=b.dataset.status; updatePanelSettingsUI();
+      // 立即保存并对外实时生效（状态偏好持久化，下次上线仍保留）
+      const r=await api('/api/status',{method:'POST',body:JSON.stringify({user:currentUser,status:myStatus,autoReply:myAutoReply,autoReplyText:myAutoReplyText})});
+      if(!r.ok){ toast(r.msg||'设置失败'); return; }
+      await loadState(); // 立刻刷新，让自己和好友列表状态同步
     };
   });
   document.getElementById('panelSettingsSave').onclick=async ()=>{
@@ -2214,6 +2251,13 @@
   const exploreGuide=document.getElementById('exploreGuide');
   /* ---------- 版本历史（每次更新在此追加一条） ---------- */
   const VERSION_HISTORY = [
+    { v:'1.8.1', d:'2026-12-03', items:['在线状态设置框右上角新增 ✕ 关闭按钮，点击即关；保留点保存和点设置按钮关闭'] },
+    { v:'1.8.0', d:'2026-12-03', items:[
+      '在线状态重构：区分「是否在线」与「设置的状态偏好」，未登录用户一律显示离线灰点',
+      '新增静默心跳（每5秒），下线/关页面即时清除在线标记，15秒无心跳自动判离线',
+      '用户改状态立即生效并保存偏好，下次上线仍显示上次设置的状态',
+      '隐身对好友显示离线、自己看自己仍显示真实状态；好友列表与聊天窗状态实时刷新'
+    ] },
     { v:'1.7.1', d:'2026-12-02', items:['形状画风回退到原版平面风格（三角/奶酪/花朵/铆钉等保留各自轮廓，不用球体）'] },
     { v:'1.7.0', d:'2026-12-02', items:[
       '好友连线改为极细金属银丝，带沿丝游走的微小反光点',
@@ -2254,6 +2298,8 @@
     setTimeout(guideLoop, 30000);
   }
   setTimeout(guideLoop, 4000); // 首次进入 4 秒后提示
+  // 页面加载时若 localStorage 显示已登录（刷新场景），恢复心跳以重新标记在线
+  if(loggedIn && currentUser) startHeartbeat();
 })();
 </script>
 </body>

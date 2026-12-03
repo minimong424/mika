@@ -12,13 +12,27 @@ const DATA_FILE = path.join(DATA_DIR, 'data.json');
 try { if (DATA_DIR !== __dirname && !fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true }); } catch (e) {}
 
 let db = { users: {}, friends: {}, requests: [], messages: [], starOwners: {} };
+// 在线会话表（内存，不持久化）：username -> 最近一次心跳时间戳(ms)。服务重启后全部离线，符合常理。
+const ONLINE_TABLE = {};
+const HEARTBEAT_TIMEOUT = 15000; // 超过 15 秒没心跳即判定离线
+function isOnline(name) {
+  const last = ONLINE_TABLE[name];
+  return typeof last === 'number' && (Date.now() - last) < HEARTBEAT_TIMEOUT;
+}
+function onlineStatusOf(name) {
+  if (!isOnline(name)) return 'offline';
+  const pref = db.users[name] && db.users[name].statusPref ? db.users[name].statusPref : 'online';
+  return pref; // hidden 的对外过滤在 /api/state 里按 viewer 处理
+}
 try {
   db = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
   db.requests = db.requests || [];
   db.messages = db.messages || [];
   db.starOwners = db.starOwners || {};
   for (const k of Object.keys(db.users || {})) {
-    if (!db.users[k].status) db.users[k].status = 'online';
+    // statusPref = 用户设置的状态偏好，持久化；旧 status 字段迁移过来
+    if (!db.users[k].statusPref) db.users[k].statusPref = db.users[k].status || 'online';
+    delete db.users[k].status; // 不再用旧字段
     if (db.users[k].autoReply === undefined) db.users[k].autoReply = false;
     if (db.users[k].autoReplyText === undefined) db.users[k].autoReplyText = '';
   }
@@ -82,7 +96,7 @@ const handler = async (req, res) => {
       // 若指定星球已被认领则拒绝
       if (starKey && db.starOwners[starKey]) return send(res, 400, { ok: false, msg: '这颗星星已经被选择了' });
       const salt = crypto.randomBytes(8).toString('hex');
-      db.users[name] = { salt, hash: hashPwd(pwd, salt), nickname, bio, status: 'online', autoReply: false, autoReplyText: '', shape: 'triangle', color: '#f8e4bc', starType: 'twinkle', starKey: starKey || '' };
+      db.users[name] = { salt, hash: hashPwd(pwd, salt), nickname, bio, statusPref: 'online', autoReply: false, autoReplyText: '', shape: 'triangle', color: '#f8e4bc', starType: 'twinkle', starKey: starKey || '' };
       db.friends[name] = [name]; // 自己一开始就在好友列表里
       if (starKey) db.starOwners[starKey] = name;
       save();
@@ -98,7 +112,25 @@ const handler = async (req, res) => {
       if (!user || user.hash !== hashPwd(pwd, user.salt)) {
         return send(res, 401, { ok: false, msg: '账号或密码错误' });
       }
-      return send(res, 200, { ok: true, username: name });
+      ONLINE_TABLE[name] = Date.now(); // 登录即标记在线
+      return send(res, 200, { ok: true, username: name, statusPref: user.statusPref || 'online' });
+    }
+
+    // 心跳：维持在线状态（浏览器后台每 5 秒静默调用一次）
+    if (p === '/api/heartbeat' && req.method === 'POST') {
+      const b = await readBody(req);
+      const name = String(b.user || '').trim();
+      if (!name || !db.users[name]) return send(res, 200, { ok: false });
+      ONLINE_TABLE[name] = Date.now();
+      return send(res, 200, { ok: true });
+    }
+
+    // 登出：立即清除在线标记
+    if (p === '/api/logout' && req.method === 'POST') {
+      const b = await readBody(req);
+      const name = String(b.user || '').trim();
+      if (name) delete ONLINE_TABLE[name];
+      return send(res, 200, { ok: true });
     }
 
     // 保存个人资料（昵称 + 一句话简介）
@@ -137,7 +169,7 @@ const handler = async (req, res) => {
       const autoReplyText = String(b.autoReplyText || '').slice(0, 200);
       if (!db.users[name]) return send(res, 404, { ok: false, msg: '用户不存在' });
       if (!['offline','online','busy','hidden'].includes(status)) return send(res, 400, { ok: false, msg: '状态无效' });
-      db.users[name].status = status;
+      db.users[name].statusPref = status; // 只改偏好，持久化；在线性由心跳决定
       db.users[name].autoReply = autoReply;
       db.users[name].autoReplyText = autoReplyText;
       save();
@@ -157,13 +189,16 @@ const handler = async (req, res) => {
           color: db.users[k].color || '#f8e4bc',
           starType: db.users[k].starType || 'twinkle'
         };
-        let st = db.users[k].status || 'online';
-        // 隐身对他人显示为离线
+        let st = onlineStatusOf(k); // 不在线→offline；在线→用户设置偏好
+        // 隐身对他人显示为离线（自己看自己仍为 hidden）
         if (st === 'hidden' && k !== name) st = 'offline';
         statuses[k] = { status: st, autoReply: !!db.users[k].autoReply };
       }
       const self = name && db.users[name]
-        ? { nickname: db.users[name].nickname || name, bio: db.users[name].bio || '', status: db.users[name].status || 'online', autoReply: !!db.users[name].autoReply, autoReplyText: db.users[name].autoReplyText || '' }
+        ? { nickname: db.users[name].nickname || name, bio: db.users[name].bio || '',
+            status: db.users[name].statusPref || 'online', // 自己看自己：真实偏好（含 hidden）
+            online: isOnline(name), // 自己是否在线
+            autoReply: !!db.users[name].autoReply, autoReplyText: db.users[name].autoReplyText || '' }
         : null;
       return send(res, 200, {
         ok: true,
