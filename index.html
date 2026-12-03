@@ -230,8 +230,19 @@
   /* 聊天窗 */
   .chat-win{
     position:fixed;z-index:50;width:320px;height:380px;
+    min-width:260px;min-height:240px;
     display:flex;flex-direction:column;overflow:hidden;
   }
+  .chat-resize{
+    position:absolute;right:0;bottom:0;width:18px;height:18px;z-index:6;
+    cursor:nwse-resize;touch-action:none;
+  }
+  .chat-resize::after{
+    content:'';position:absolute;right:4px;bottom:4px;width:6px;height:6px;
+    border-right:1px solid rgba(198,204,214,.42);border-bottom:1px solid rgba(198,204,214,.42);
+    border-bottom-right-radius:1px;
+  }
+  .chat-resize:hover::after{border-color:rgba(230,236,246,.85);width:7px;height:7px}
   .chat-win .hd{
     padding:12px 14px;border-bottom:1px solid var(--line);
     display:flex;justify-content:space-between;align-items:center;
@@ -654,6 +665,7 @@
     </div>
     <button id="chatSend">发送</button>
   </div>
+  <div class="chat-resize" id="chatResize" title="拖动调整大小"></div>
   <div class="emoji-panel hidden" id="emojiPanel"></div>
 </div>
 
@@ -971,6 +983,13 @@
     return { x: W/2 + x1*k + panX, y: H/2 + y1*k + panY, k, z:z2 };
   }
 
+  // 连线流光：随机出现时刻 + 随机方向（好友→我 或 我→好友）
+  const FLOW_META=120, FLOW_SPEED=0.32, FLOW_TRAVEL=1.3; // 一次流动约 4 秒
+  const flowStarts=[]; // {t, dir: 1=好友→我, -1=我→好友}
+  (function buildFlowSchedule(){
+    const rnd=seededRnd(20261203); let s=0.8;
+    while(s<FLOW_META-5){ flowStarts.push({t:s, dir: rnd()<.5?1:-1}); s+=1+rnd()*9; } // 间隔 1~10 秒，随机
+  })();
   let t0 = performance.now();
   function draw(){
     const now = performance.now();
@@ -1128,16 +1147,25 @@
         const dist = 240 + (i%3)*70;
         const fake = { x: Math.cos(ang)*dist, y: Math.sin(ang)*dist*.7, z: 180 + Math.sin(ang*1.3+i)*60 };
         const fp = project(fake);
-        if(!fp || fp.x<-60 || fp.x>W+60 || fp.y<-60 || fp.y>H+60) return;
+        if(!fp) return;
         const prof = profiles[name]||{};
         const st = (statuses[name]&&statuses[name].status)||'offline';
         const offline = st==='offline'||st==='hidden';
         const color = offline ? '#8a9099' : (prof.color||'#ffe6a8');
         const alpha = offline ? .65 : .95;
         const fr = Math.max(3, 4.2*fp.k*1.3);
-        drawShape(ctx, fp.x, fp.y, fr, color, prof.shape||'triangle', t*.3+i, alpha);
-        // 记录命中区域（供悬浮显示简介、点击打开聊天）
-        friendStarHits.push({name, x:fp.x, y:fp.y, r:Math.max(10, fr*1.3)});
+        const inView = fp.x>=-60 && fp.x<=W+60 && fp.y>=-60 && fp.y<=H+60;
+        if(inView) drawShape(ctx, fp.x, fp.y, fr, color, prof.shape||'triangle', t*.3+i, alpha);
+        // 记录命中区域（供悬浮/点击/连线使用）。视口外时裁剪到屏幕边缘，避免连线因目标出界而消失
+        let hx=fp.x, hy=fp.y;
+        if(hx<-40||hx>W+40||hy<-40||hy>H+40){
+          const cx=W/2+panX, cy=H/2+panY;
+          const dx=hx-cx, dy=hy-cy, len=Math.hypot(dx,dy)||1;
+          const maxR=Math.min(W,H)*.52;
+          hx=cx+dx/len*maxR; hy=cy+dy/len*maxR;
+        }
+        friendStarHits.push({name, x:hx, y:hy, r:Math.max(10, fr*1.3)});
+        if(!inView) return;
         // 好友名称
         ctx.font='11px Arial'; ctx.textAlign='center';
         ctx.fillStyle=`rgba(210,216,226,${alpha*.85})`;
@@ -1162,23 +1190,33 @@
         const c1x=x1+dx*.32+nx*amp*w1, c1y=y1+dy*.32+ny*amp*w1;
         const c2x=x1+dx*.68+nx*amp*w2, c2y=y1+dy*.68+ny*amp*w2;
         ctx.save(); ctx.lineCap='round';
-        // 金属蛛丝：极细、半透明冷银，轻盈不抢戏
-        ctx.strokeStyle='rgba(205,216,232,.48)'; ctx.lineWidth=0.7;
+        // 金属蛛丝底线：透明度 60%
+        ctx.strokeStyle='rgba(205,216,232,.6)'; ctx.lineWidth=0.7;
         ctx.shadowColor='rgba(214,228,246,.35)'; ctx.shadowBlur=3;
         ctx.beginPath(); ctx.moveTo(x1,y1); ctx.bezierCurveTo(c1x,c1y,c2x,c2y,x2,y2); ctx.stroke();
         ctx.shadowBlur=0;
-        // 特定位置反光：沿丝分布的极小高光点，缓缓游走并呼吸明灭
+        // 流光：随机方向（好友→我 或 我→好友），长度占整条线段 30%，前粗后细
         const bez=(p0,p1,p2,p3,u)=>{const m=1-u;return m*m*m*p0+3*m*m*u*p1+3*m*u*u*p2+u*u*u*p3;};
-        const glints=[0.16,0.39,0.63,0.84];
-        glints.forEach((base,i)=>{
-          const u=Math.min(.97,Math.max(.03, base+Math.sin(t*.35+i*1.7)*.035));
-          const gx=bez(x1,c1x,c2x,x2,u), gy=bez(y1,c1y,c2y,y2,u);
-          const s=Math.sin(t*.9+i*2.1), pulse=.4+.6*s*s;
-          ctx.beginPath(); ctx.arc(gx,gy,.85+.5*pulse,0,Math.PI*2);
-          ctx.fillStyle='rgba(238,245,255,'+(0.45+.5*pulse).toFixed(3)+')';
-          ctx.shadowColor='rgba(214,230,255,.9)'; ctx.shadowBlur=7*pulse;
-          ctx.fill();
-        });
+        const tt=t%FLOW_META, dur=FLOW_TRAVEL/FLOW_SPEED;
+        let head=-99, dir=1;
+        for(const f of flowStarts){ if(tt>=f.t && tt<=f.t+dur){ dir=f.dir; head=dir===1 ? 1-(tt-f.t)*FLOW_SPEED : (tt-f.t)*FLOW_SPEED; break; } }
+        if(head>=-0.3 && head<=1.3){
+          const SEG_LEN=0.3, N=26;
+          for(let i=0;i<N;i++){
+            // dir=1: 头在 u=head 向 u 增大方向拖尾；dir=-1: 头在 u=head 向 u 减小方向拖尾
+            const ua=head+dir*SEG_LEN*(i/N), ub=head+dir*SEG_LEN*((i+1)/N);
+            if(Math.min(ua,ub)<0||Math.max(ua,ub)>1) continue;
+            const r=1-i/N; // 1=头部（粗亮） → 0=尾部（细淡）
+            const gx=bez(x1,c1x,c2x,x2,ua), gy=bez(y1,c1y,c2y,y2,ua);
+            const hx=bez(x1,c1x,c2x,x2,ub), hy=bez(y1,c1y,c2y,y2,ub);
+            ctx.beginPath(); ctx.moveTo(gx,gy); ctx.lineTo(hx,hy);
+            ctx.strokeStyle='rgba(240,248,255,'+(0.8*Math.pow(r,1.4)).toFixed(3)+')';
+            ctx.lineWidth=0.4+1.0*r; // 头部约 1.4，尾部约 0.4
+            ctx.shadowColor='rgba(220,235,255,.8)'; ctx.shadowBlur=3*r;
+            ctx.stroke();
+          }
+        }
+        ctx.shadowBlur=0;
         ctx.restore();
       }
     }
@@ -1826,7 +1864,7 @@
   };
 
   // 聊天窗拖动（按住标题栏）
-  let chatDrag=null;
+  let chatDrag=null, chatResize=null;
   const chatDragBar=document.getElementById('chatDrag');
   chatDragBar.addEventListener('mousedown',e=>{
     if(e.target.id==='chatClose') return;
@@ -1834,13 +1872,28 @@
     const rect=chatWin.getBoundingClientRect();
     chatDrag={dx:e.clientX-rect.left, dy:e.clientY-rect.top};
   });
+  // 右下角缩放手柄：拖动调整对话框宽高
+  const chatResizeEl=document.getElementById('chatResize');
+  chatResizeEl.addEventListener('mousedown',e=>{
+    e.preventDefault(); e.stopPropagation();
+    const rect=chatWin.getBoundingClientRect();
+    chatResize={sx:e.clientX, sy:e.clientY, w:rect.width, h:rect.height};
+  });
   window.addEventListener('mousemove',e=>{
+    if(chatResize){
+      chatDragged=true;
+      const nw=Math.max(260, Math.min(W-chatWin.getBoundingClientRect().left, chatResize.w+(e.clientX-chatResize.sx)));
+      const nh=Math.max(240, Math.min(H-chatWin.getBoundingClientRect().top, chatResize.h+(e.clientY-chatResize.sy)));
+      chatWin.style.width=nw+'px'; chatWin.style.height=nh+'px';
+      return;
+    }
     if(!chatDrag) return;
     chatDragged=true;
     chatWin.style.left=Math.max(0,Math.min(W-chatWin.offsetWidth,e.clientX-chatDrag.dx))+'px';
     chatWin.style.top=Math.max(0,Math.min(H-chatWin.offsetHeight,e.clientY-chatDrag.dy))+'px';
   });
   window.addEventListener('mouseup',()=>{
+    if(chatResize){ chatResize=null; return; } // 缩放后不触发"缩成星球"
     if(!chatDrag) return;
     chatDrag=null;
     // 拖到底部区域 → 缩成星球
@@ -2251,6 +2304,12 @@
   const exploreGuide=document.getElementById('exploreGuide');
   /* ---------- 版本历史（每次更新在此追加一条） ---------- */
   const VERSION_HISTORY = [
+    { v:'1.8.7', d:'2026-12-03', items:['聊天框缩放手柄的角标改得更细小精致'] },
+    { v:'1.8.6', d:'2026-12-03', items:['聊天对话框右下角加缩放手柄，可拖动调整大小（最小 260×240），尺寸自动保留'] },
+    { v:'1.8.5', d:'2026-12-03', items:['流光方向随机：有时好友→用户，有时用户→好友','流光出现间隔改为随机 1~10 秒'] },
+    { v:'1.8.4', d:'2026-12-03', items:['修复好友星转到视口外时连线消失（目标裁剪到屏幕边缘）','流光出现间隔改为随机 1~5 秒'] },
+    { v:'1.8.3', d:'2026-12-03', items:['连线流光头部改细、移动速度放慢、出现时刻改为随机间隔'] },
+    { v:'1.8.2', d:'2026-12-03', items:['星球连线改为 60% 透明度，新增从对方流向我的流光动效（前粗后细，长度为线段 30%）'] },
     { v:'1.8.1', d:'2026-12-03', items:['在线状态设置框右上角新增 ✕ 关闭按钮，点击即关；保留点保存和点设置按钮关闭'] },
     { v:'1.8.0', d:'2026-12-03', items:[
       '在线状态重构：区分「是否在线」与「设置的状态偏好」，未登录用户一律显示离线灰点',
@@ -2300,6 +2359,8 @@
   setTimeout(guideLoop, 4000); // 首次进入 4 秒后提示
   // 页面加载时若 localStorage 显示已登录（刷新场景），恢复心跳以重新标记在线
   if(loggedIn && currentUser) startHeartbeat();
+
+
 })();
 </script>
 </body>
